@@ -948,6 +948,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/recaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["recaps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/recaps/yearly/{year}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["yearlyRecap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/recaps/yearly/{year}.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["yearlyRecapCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/recaps/monthly/{month}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["monthlyRecap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/recaps/monthly/{month}.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["monthlyRecapCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/merchants": {
         parameters: {
             query?: never;
@@ -1967,6 +2047,180 @@ export interface components {
             setup?: components["schemas"]["ReportSetup"];
             /** Format: int32 */
             droppedFilters?: number;
+        };
+        RecapYearItem: {
+            /** Format: int32 */
+            year?: number;
+            yearToDate?: boolean;
+        };
+        RecapsListResponse: {
+            /** Format: date */
+            today?: string;
+            years?: components["schemas"]["RecapYearItem"][];
+            months?: string[];
+        };
+        RecapAverageView: {
+            /** Format: int32 */
+            months?: number;
+            income?: string;
+            spending?: string;
+            saved?: string;
+            /** Format: int32 */
+            savingsRate?: number;
+            incomeChange?: string;
+            spendingChange?: string;
+            savedChange?: string;
+            /** Format: int32 */
+            savingsRateChange?: number;
+        };
+        RecapGroupLine: {
+            key?: string;
+            amount?: string;
+            previous?: string;
+            change?: string;
+            /** Format: int32 */
+            percentChange?: number;
+            /** Format: int32 */
+            share?: number;
+        };
+        RecapLegendPoint: {
+            /** Format: date */
+            date?: string;
+            assets?: string;
+            yearlySpending?: string;
+            yearsCovered?: string;
+        };
+        RecapLegendView: {
+            start?: components["schemas"]["RecapLegendPoint"];
+            end?: components["schemas"]["RecapLegendPoint"];
+            yearsChange?: string;
+            /** Format: int32 */
+            targetYears?: number;
+        };
+        RecapMonth: {
+            month?: string;
+            income?: string;
+            spending?: string;
+            saved?: string;
+            /** Format: int32 */
+            savingsRate?: number;
+            complete?: boolean;
+            hasRecap?: boolean;
+        };
+        RecapNetWorthGroup: {
+            group?: string;
+            start?: string;
+            end?: string;
+            change?: string;
+        };
+        RecapNetWorthView: {
+            /** Format: date */
+            startDate?: string;
+            /** Format: date */
+            endDate?: string;
+            startTotal?: string;
+            endTotal?: string;
+            changeTotal?: string;
+            groups?: components["schemas"]["RecapNetWorthGroup"][];
+        };
+        RecapPreviousView: {
+            income?: string;
+            spending?: string;
+            saved?: string;
+            /** Format: int32 */
+            savingsRate?: number;
+            incomeChange?: string;
+            spendingChange?: string;
+            savedChange?: string;
+            /** Format: int32 */
+            savingsRateChange?: number;
+        };
+        RecapSummaryView: {
+            income?: string;
+            spending?: string;
+            saved?: string;
+            invested?: string;
+            /** Format: int32 */
+            savingsRate?: number;
+            previous?: components["schemas"]["RecapPreviousView"];
+            average?: components["schemas"]["RecapAverageView"];
+        };
+        RecapTag: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            color?: string;
+            spending?: string;
+            /** Format: int32 */
+            count?: number;
+        };
+        YearlyRecapResponse: {
+            /** Format: int32 */
+            year?: number;
+            yearToDate?: boolean;
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            /** Format: date */
+            today?: string;
+            currency?: string;
+            /** Format: date */
+            previousFrom?: string;
+            /** Format: date */
+            previousTo?: string;
+            /** Format: int32 */
+            previousYear?: number;
+            /** Format: int32 */
+            nextYear?: number;
+            rankAtStart?: string;
+            rank?: components["schemas"]["RankLineView"];
+            summary?: components["schemas"]["RecapSummaryView"];
+            netWorth?: components["schemas"]["RecapNetWorthView"];
+            legend?: components["schemas"]["RecapLegendView"];
+            groups?: components["schemas"]["RecapGroupLine"][];
+            months?: components["schemas"]["RecapMonth"][];
+            bestMonth?: string;
+            worstMonth?: string;
+            tags?: components["schemas"]["RecapTag"][];
+        };
+        MonthlyRecapResponse: {
+            month?: string;
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            /** Format: date */
+            today?: string;
+            currency?: string;
+            previousMonth?: string;
+            nextMonth?: string;
+            rank?: components["schemas"]["RankLineView"];
+            summary?: components["schemas"]["RecapSummaryView"];
+            netWorth?: components["schemas"]["RecapNetWorthView"];
+            /** Format: int32 */
+            averageMonths?: number;
+            topCategories?: components["schemas"]["RecapCategoryLine"][];
+            biggestChanges?: components["schemas"]["RecapCategoryChange"][];
+            largestTransactions?: components["schemas"]["TransactionRow"][];
+            tags?: components["schemas"]["RecapTag"][];
+        };
+        RecapCategoryChange: {
+            key?: string;
+            groupKey?: string;
+            amount?: string;
+            monthlyAverage?: string;
+            change?: string;
+            /** Format: int32 */
+            percentChange?: number;
+        };
+        RecapCategoryLine: {
+            key?: string;
+            groupKey?: string;
+            amount?: string;
+            previous?: string;
+            monthlyAverage?: string;
+            changeFromAverage?: string;
         };
         MerchantOption: {
             merchantKey?: string;
@@ -5553,6 +5807,214 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    recaps: {
+        parameters: {
+            query?: {
+                scope?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RecapsListResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    yearlyRecap: {
+        parameters: {
+            query?: {
+                scope?: string;
+            };
+            header?: never;
+            path: {
+                year: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["YearlyRecapResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    yearlyRecapCsv: {
+        parameters: {
+            query?: {
+                scope?: string;
+            };
+            header?: never;
+            path: {
+                year: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    monthlyRecap: {
+        parameters: {
+            query?: {
+                scope?: string;
+            };
+            header?: never;
+            path: {
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MonthlyRecapResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    monthlyRecapCsv: {
+        parameters: {
+            query?: {
+                scope?: string;
+            };
+            header?: never;
+            path: {
+                month: string;
             };
             cookie?: never;
         };

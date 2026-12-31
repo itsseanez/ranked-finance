@@ -241,6 +241,38 @@ public class ReportTransactionsRepository {
                 """;
     }
 
+    /**
+     * The biggest single purchases, largest first, with their tags: money out of spending
+     * categories only, so a refund is never one. {@code viewerId} is who asks (see {@link
+     * TransactionRows#SELECT}); {@code filter} decides whose accounts count.
+     */
+    public List<TransactionRow> largestSpending(
+            UUID householdId, UUID viewerId, ReportRange range, ReportFilter filter, int limit) {
+        List<TransactionRow> rows =
+                ReportTotals.bind(
+                                jdbcClient.sql(largestSpendingSql(filter)),
+                                householdId,
+                                range,
+                                filter)
+                        .param("viewerId", viewerId)
+                        .param("limit", Math.max(1, Math.min(limit, MAX_LIMIT)))
+                        .query(TransactionRows.ROW_MAPPER)
+                        .list();
+        return tags.attach(householdId, rows);
+    }
+
+    /** The SQL of the largest purchases; a builder so the speed test can explain it. */
+    static String largestSpendingSql(ReportFilter filter) {
+        return "with top_ids as (select r.id"
+                + ReportTotals.countedRows(filter, " and t.amount < 0")
+                + " and c.kind = 'spending'"
+                + " order by r.amount asc, r.date desc, r.id desc limit :limit) "
+                + TransactionRows.SELECT
+                + " join top_ids p on p.id = t.id"
+                + " where t.household_id = :householdId"
+                + " order by t.amount asc, t.date desc, t.id desc";
+    }
+
     /** The report range narrowed to {@code target.month()}, or empty when they don't overlap. */
     private static Optional<ReportRange> effectiveRange(ReportRange range, DrillDown target) {
         LocalDate from = range.from();

@@ -90,7 +90,8 @@ class ReportController {
         return csvFile(filename, ReportCsv.of(section, report, service.categoryNames()));
     }
 
-    private static ResponseEntity<String> csvFile(String filename, String body) {
+    /** A CSV download by that name. */
+    static ResponseEntity<String> csvFile(String filename, String body) {
         return ResponseEntity.ok()
                 .contentType(TEXT_CSV)
                 .header(

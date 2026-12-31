@@ -1,6 +1,6 @@
 import { ChevronLeft, Download, Printer } from "lucide-react";
 import { useCallback, useId, useMemo, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { Link, useParams } from "react-router";
 import {
   Bar,
   BarChart,
@@ -12,7 +12,6 @@ import {
 } from "recharts";
 import { PageSubtitle } from "@/components/PageSubtitle";
 import { PageTitle } from "@/components/PageTitle";
-import { SegmentedControl } from "@/components/SegmentedControl";
 import { card, toolbarButton } from "@/components/styles";
 import { TagDot } from "@/components/TagChip";
 import {
@@ -36,6 +35,7 @@ import {
   type OnDrill,
 } from "@/features/reports/drill";
 import { goToSection } from "@/features/reports/peer-figures";
+import { ScopeSwitch } from "@/features/reports/ScopeSwitch";
 import {
   GroupBars,
   GroupsTable,
@@ -47,19 +47,14 @@ import { byPlottedValue } from "@/features/reports/tooltip-order";
 import { TransactionsArea } from "@/features/reports/TransactionsArea";
 import {
   NO_FILTERS,
-  rememberedScope,
-  rememberScope,
-  scopeOf,
   type ReportParams,
   type ReportScope,
 } from "@/features/reports/url-state";
+import { useReportScope } from "@/features/reports/useReportScope";
 import { ViewCard } from "@/features/reports/ViewCard";
 import { ApiError } from "@/lib/api-client";
-import { useCanEdit } from "@/lib/can-edit";
 import { useCategories } from "@/lib/categories";
 import { messageFor } from "@/lib/errors";
-import { useIsOnePerson } from "@/lib/household-size";
-import { useMe } from "@/lib/me";
 import {
   formatDate,
   formatMoney,
@@ -449,34 +444,8 @@ function TagReportBody({
  */
 export function TagReportPage() {
   const { id = "" } = useParams();
-  const [search, setSearch] = useSearchParams();
-  const canEdit = useCanEdit();
-  const roleKnown = useMe().data?.role !== undefined;
-  // The same rules as Reports: guests see the household only, and a household of one is always
-  // Just me. Until that's known the page waits rather than ask for a scope it may have to drop.
-  const alone = useIsOnePerson();
-  const scope: ReportScope = !canEdit
-    ? "household"
-    : alone
-      ? "me"
-      : (scopeOf(search.get("scope")) ?? rememberedScope());
-  const report = useTagReport(
-    id,
-    scope,
-    roleKnown && !(canEdit && alone === null),
-  );
-  const showScopeSwitch = canEdit && alone === false;
-  const setScope = (next: ReportScope) => {
-    rememberScope(next);
-    setSearch(
-      (now) => {
-        const params = new URLSearchParams(now);
-        params.set("scope", next);
-        return params;
-      },
-      { replace: true, preventScrollReset: true },
-    );
-  };
+  const { scope, setScope, ready, showSwitch, alone } = useReportScope();
+  const report = useTagReport(id, scope, ready);
   const data = report.data;
   const name = data?.tag?.name ?? "";
   const missing =
@@ -522,17 +491,7 @@ export function TagReportPage() {
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2 print:hidden">
-              {showScopeSwitch && (
-                <SegmentedControl<ReportScope>
-                  legend={text.scope.legend}
-                  options={[
-                    { value: "household", label: text.scope.household },
-                    { value: "me", label: text.scope.me },
-                  ]}
-                  value={scope}
-                  onChange={setScope}
-                />
-              )}
+              {showSwitch && <ScopeSwitch value={scope} onChange={setScope} />}
               <Link
                 to={`/reports?${new URLSearchParams({ tagId: id })}`}
                 className={toolbarButton}

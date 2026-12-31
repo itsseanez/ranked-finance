@@ -733,6 +733,14 @@ body {
   tr {
     break-inside: avoid;
   }
+  /* A recap prints as a short document: each section stays on one page (one taller than a page
+     still splits), and the year's charts start a page of their own. */
+  [data-recap-section] {
+    break-inside: avoid;
+  }
+  [data-recap-break] {
+    break-before: page;
+  }
   /* No size rules for the charts here: Recharts refits them to the page width itself, and
      `height: auto` on its SVG made every chart print blank (Dec 22, 2026). */
 }

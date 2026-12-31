@@ -9,7 +9,6 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { netWorthCardText } from "@/components/net-worth-card-text";
 import { ChartLegend } from "@/features/reports/ChartLegend";
 import {
   ACCENT,
@@ -26,6 +25,11 @@ import { DataTable } from "@/features/reports/DataTable";
 import { dateTicks } from "@/features/reports/date-ticks";
 import { printRows } from "@/features/reports/print-rows";
 import { NetWorthPeers } from "@/features/reports/NetWorthPeers";
+import {
+  changeText,
+  groupName,
+  TOTAL,
+} from "@/features/reports/net-worth-change";
 import { SectionCard } from "@/features/reports/SectionCard";
 import { SwatchTooltip } from "@/features/reports/SwatchTooltip";
 import type { SectionProps } from "@/features/reports/drill";
@@ -40,18 +44,13 @@ import {
   formatShortDate,
   formatShortMonth,
 } from "@/lib/money";
-import { accountGroupKeys, liabilityGroupKeys } from "@/lib/net-worth-filter";
+import { accountGroupKeys } from "@/lib/net-worth-filter";
 
 /**
  * The accounts panel's groups, in its order and with its names. Credit cards and loans are
  * negative; the chart stacks by sign, so they sit below zero.
  */
 const GROUPS = accountGroupKeys;
-const TOTAL = "total";
-const groupName = (key: string) =>
-  key === TOTAL
-    ? text.netWorth.title
-    : (netWorthCardText.typeGroups[key] ?? key);
 const COLORS: Record<string, string> = {
   cash: GAIN,
   investments: ACCENT,
@@ -59,19 +58,6 @@ const COLORS: Record<string, string> = {
   loans: MUTED,
   property: WARN,
 };
-
-/** How one group moved over the range. Debts read as debt paid down or new debt. */
-function changeText(group: string, change: string, currency: string): string {
-  const value = Number(change);
-  if (liabilityGroupKeys.includes(group)) {
-    // The group is negative, so a rise means debt fell.
-    const amount = formatMoney(change.replace(/^-/, ""), currency);
-    if (value > 0) return text.netWorth.debtPaidDown(amount);
-    if (value < 0) return text.netWorth.newDebt(amount);
-    return text.netWorth.noDebtChange;
-  }
-  return formatMoney(change, currency, { signed: true });
-}
 
 /**
  * Net worth over the range: the net worth line (Chart), or the types stacked with the line on top

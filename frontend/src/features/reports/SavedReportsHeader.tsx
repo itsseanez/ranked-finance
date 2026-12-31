@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Printer } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useBlocker } from "react-router";
+import { Link, useBlocker } from "react-router";
 import { smallButton, toolbarButton } from "@/components/styles";
 import {
   savedReportQuery,
@@ -38,10 +38,11 @@ const reportOf = (search: string) => parseReportId(new URLSearchParams(search));
 type Dialog = "save" | "rename" | "delete" | null;
 
 /**
- * The page header, one line: the title with Saved reports ▾ beside it, then at the right the
+ * The page header, one line: the title, then at the right Saved reports ▾, the Recaps link, the
  * page's controls (Filters ▾), Save, and Print; they wrap under the title at narrow widths. Under
- * it, the open saved report's name and "Unsaved changes" (with Update and Save as new). It also asks "Leave without saving?" before
- * switching reports or leaving the page with changes, and lets the browser ask before closing.
+ * it, the open saved report's name and "Unsaved changes" (with Update and Save as new). It also asks
+ * "Leave without saving?" before switching reports or leaving the page with changes, and lets the
+ * browser ask before closing.
  */
 export function SavedReportsHeader({
   title,
@@ -199,6 +200,9 @@ export function SavedReportsHeader({
             canEdit={canEdit}
             onChoose={choose}
           />
+          <Link to="/reports/recaps" className={toolbarButton}>
+            {text.recaps.title}
+          </Link>
           {controls}
           {canEdit && (
             <button

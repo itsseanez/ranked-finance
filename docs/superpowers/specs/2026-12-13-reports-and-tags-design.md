@@ -1,6 +1,6 @@
 # Reports, recaps, and tags
 
-Decided Dec 13, 2026. Status: draft, awaiting approval.
+Decided Dec 13, 2026. Status: built. Recaps, the last part, were built Dec 30, 2026 (see the update notes below).
 
 Builds on "Reports and monthly and yearly recaps" (Dec 12) and "Your financial rank in reports"
 (Dec 13) in `docs/design.md`. Where this document and those sections differ, this document is the
@@ -175,6 +175,17 @@ indexed date range is allowed; unfiltered views still read precomputed totals or
   list, reusing Account detail's row (category, tags, inline changes).
 
 ### Monthly recap
+
+> **Updated Dec 30, 2026, when recaps were built.** This note wins where it differs from the two
+> sections below; `docs/design.md` has the full rules.
+>
+> - A **Recaps** link in the Reports header opens the list at `/reports/recaps`. It isn't a tab.
+> - The yearly heatmap became two sections: spending by category group against the year before
+>   (Bars | Table), and income, spending, and savings rate by month (Chart | Table) with the best
+>   and lowest months named. Both print their chart and their table.
+> - Year to date compares with the same days last year.
+> - Everything is computed live from the report's functions, with no new tables.
+> - Print keeps a section whole on a page instead of breaking after every one.
 
 For one complete month, from a "Recaps" list on the Reports page (newest first, back to the
 first month with data). Contents, all computed from the report functions:

@@ -432,7 +432,7 @@ function PaceTable({ pace, currency }: { pace: PaceData; currency: string }) {
 }
 
 /** One row of a bar list: a name (a button when it drills), its amount, and its bar. */
-type BarItem = {
+export type BarItem = {
   id: string;
   name: string;
   /** A picture before the row: the category's. */
@@ -452,7 +452,7 @@ type BarItem = {
  * Horizontal bars as plain HTML, so every bar's name is a real button (Tab and Enter drill in) and
  * every amount is printed, never only drawn.
  */
-function BarList({ label, items }: { label: string; items: BarItem[] }) {
+export function BarList({ label, items }: { label: string; items: BarItem[] }) {
   if (items.length === 0)
     return <p className="text-sm text-ink/70">{text.section.empty}</p>;
   return (

@@ -18,6 +18,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -333,6 +334,24 @@ class RankFactsRepositoryTest {
                                 new BigDecimal("1200.50"),
                                 brokerage,
                                 new BigDecimal("9000.00")));
+    }
+
+    @Test
+    void balancesOnDatesReadsOnlyThoseDaysOfSharedAccounts() {
+        UUID secret = account(AccountKind.CASH, "USD");
+        makePrivate(secret);
+        LocalDate first = TO.minusDays(300);
+        for (LocalDate day : new LocalDate[] {first, first.plusDays(1), TO}) {
+            snapshot(checking, day, "100.00");
+            snapshot(secret, day, "9999.00");
+        }
+
+        assertThat(facts.balancesOnDates(household, List.of(first, TO, TO.minusDays(9))))
+                .containsOnly(
+                        Map.entry(first, Map.of(checking, new BigDecimal("100.00"))),
+                        Map.entry(TO, Map.of(checking, new BigDecimal("100.00"))));
+        assertThat(facts.balancesOnDates(household, List.of())).isEmpty();
+        assertThat(facts.balancesOnDates(UUID.randomUUID(), List.of(TO))).isEmpty();
     }
 
     /** Seen transfers in [from, to] plus the entered contributions for that many days. */

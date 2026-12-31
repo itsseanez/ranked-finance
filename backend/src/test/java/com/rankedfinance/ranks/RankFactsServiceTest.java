@@ -41,6 +41,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
     TestcontainersConfiguration.class,
     RankFactsServiceTest.Config.class,
     RankFactsService.class,
+    LegendProgressService.class,
     com.rankedfinance.networth.NetWorthService.class,
     com.rankedfinance.networth.NetWorthRepository.class,
     RankFactsRepository.class,
@@ -69,6 +70,7 @@ class RankFactsServiceTest {
     }
 
     @Autowired RankFactsService facts;
+    @Autowired LegendProgressService legend;
     @Autowired com.rankedfinance.networth.NetWorthService netWorth;
     @Autowired RankDefinitions definitions;
     @Autowired StarterData starterData;
@@ -679,5 +681,68 @@ class RankFactsServiceTest {
                 .isEqualByComparingTo("750.00");
         assertThat(facts.factsFor(range, from).emergencyFund()).isEqualByComparingTo("900.00");
         assertThat(facts.factsFor(range, TODAY).emergencyFund()).isEqualByComparingTo("1300.00");
+    }
+
+    // The yearly recap reads Legend's numbers for separate days without loading the days between.
+    // They must be the numbers the rank rules read on those days: pre-tax money at the discount,
+    // the residence left out, a rental at its value minus its loan, and debt payments left out of
+    // spending.
+    @Test
+    void legendProgressIsTheRankRulesOwnNumbers() {
+        LocalDate start = LocalDate.of(2026, 9, 20);
+        LocalDate between = LocalDate.of(2026, 11, 15);
+        UUID home = property("Home");
+        UUID rental = property("Rental");
+        UUID loan = debt(DebtType.MORTGAGE, "3.000", start, "300000.00");
+        accounts.setLinkedLoan(household, rental, loan);
+        accounts.setPrimaryResidence(household, home, true);
+        UUID k401 = account(AccountKind.RETIREMENT, start, "100000.00");
+        UUID checking = account(AccountKind.CASH, start, "5000.00");
+        UUID secret = account(AccountKind.CASH, start, "77777.00");
+        set(secret, "visibility", "private");
+        for (LocalDate day : List.of(start, between)) {
+            snapshot(home, day, "500000.00");
+            snapshot(rental, day, "400000.00");
+        }
+        snapshot(k401, between, "120000.00");
+        // Neither checking nor the loan has a row on the day between; today has no rows at all,
+        // so the latest balances stand in.
+        Set<YearMonth> months = new java.util.HashSet<>();
+        for (int month = 6; month <= 11; month++) {
+            spend(checking, LocalDate.of(2026, month, 1), "-" + month + "00.00", "food.groceries");
+            spend(checking, LocalDate.of(2026, month, 9), "-250.00", "debt.student_loan");
+            months.add(YearMonth.of(2026, month));
+        }
+        monthlyTotals.recompute(household, months);
+        LocalDate beforeAnything = LocalDate.of(2026, 1, 1);
+        List<LocalDate> days = List.of(start, between, TODAY);
+
+        List<LegendProgress> progress = legend.legendProgress(household, days);
+
+        for (int i = 0; i < days.size(); i++) {
+            RankFacts expected = facts.factsFor(household, days.get(i));
+            LegendProgress actual = progress.get(i);
+            assertThat(actual.date()).isEqualTo(days.get(i));
+            assertThat(actual.assets()).isEqualByComparingTo(expected.investedAssets());
+            assertThat(actual.yearlySpending())
+                    .isEqualByComparingTo(
+                            expected.monthlySpendingWithoutDebtPayments()
+                                    .orElseThrow()
+                                    .multiply(BigDecimal.valueOf(12)));
+            assertThat(actual.targetYears())
+                    .isEqualTo(definitions.rules().spendingMultiple(Rank.LEGEND));
+            assertThat(actual).isEqualTo(legend.legendProgress(household, days.get(i)));
+        }
+        // 100,000 of the rental's equity, 85,000 of the 401(k), and 5,000 in checking, against
+        // June to August's 700 a month: 190,000 / 8,400.
+        assertThat(progress.get(0).assets()).isEqualByComparingTo("190000.00");
+        assertThat(progress.get(0).yearlySpending()).isEqualByComparingTo("8400.00");
+        assertThat(progress.get(0).yearsCovered()).isEqualByComparingTo("22.6");
+
+        LegendProgress before = legend.legendProgress(household, beforeAnything);
+        assertThat(before.assets()).isNull();
+        assertThat(before.yearlySpending()).isNull();
+        assertThat(before.yearsCovered()).isNull();
+        assertThat(legend.legendProgress(household, List.of())).isEmpty();
     }
 }

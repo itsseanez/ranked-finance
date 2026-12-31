@@ -671,4 +671,91 @@ class ReportTotalsTest {
         assertThat(reports.firstDate(household, tagged(Set.of(trip), false))).contains(oct3);
         assertThat(reports.firstDate(household, NONE)).contains(oct3.minusDays(1));
     }
+
+    @Test
+    void tagTotalsCountOnlySpendingTheReportCounts() {
+        UUID cad = account("CAD card", AccountKind.DEBT, "CAD");
+        UUID closed = account("Closed", AccountKind.CASH, "USD");
+        accounts.setClosedOn(household, closed, NOV_10.minusDays(1));
+        UUID paint = add(card, "-40.00", "shopping.home");
+        UUID refund = add(card, "10.00", "shopping.home");
+        UUID uncategorized = add(checking, "-5.00", null);
+        UUID parent = add(checking, "-100.00", "shopping.home");
+        UUID line = add(checking, "-70.00", "shopping.home");
+        jdbc.sql("update transactions set parent_transaction_id = :p where id = :id")
+                .param("p", parent)
+                .param("id", line)
+                .update();
+        UUID remodel =
+                tag(
+                        "Remodel",
+                        paint,
+                        refund,
+                        uncategorized,
+                        parent,
+                        line,
+                        // None of these is spending the report counts.
+                        add(checking, "25.00", "income.paycheck"),
+                        add(checking, "-500.00", "transfer.between_accounts"),
+                        add(card, NOV_10, "-99.00", "shopping.home", true, null),
+                        add(cad, "-900.00", "shopping.home"),
+                        add(closed, "-800.00", "shopping.home"),
+                        add(card, OCT.atDay(31), "-1000.00", "shopping.home", false, null));
+        UUID kitchen = tag("kitchen", paint);
+        UUID bath = tag("Bath", add(card, "-40.00", "shopping.home"));
+        tag(
+                "Returned",
+                add(card, "-3.00", "shopping.clothing"),
+                add(card, "3.00", "shopping.home"));
+        tag("Unused");
+        add(card, "-1000.00", "shopping.home"); // no tag
+
+        var totals = reports.tagTotals(household, NOV_RANGE, NONE);
+
+        // 40 - 10 + 5 + 70, then the two at 40.00 by name whatever its case.
+        assertThat(totals)
+                .containsExactly(
+                        new ReportTotals.TagSpendingTotal(
+                                remodel, "Remodel", "sky", new BigDecimal("105.00"), 4),
+                        new ReportTotals.TagSpendingTotal(
+                                bath, "Bath", "sky", new BigDecimal("40.00"), 1),
+                        new ReportTotals.TagSpendingTotal(
+                                kitchen, "kitchen", "sky", new BigDecimal("40.00"), 1));
+        recompute();
+        assertThat(totals.getFirst().spending())
+                .isEqualByComparingTo(
+                        spending(
+                                reports.byMonthAndCategory(
+                                        household, NOV_RANGE, tagged(Set.of(remodel), false))));
+        assertThat(reports.tagTotals(UUID.randomUUID(), NOV_RANGE, NONE)).isEmpty();
+    }
+
+    @Test
+    void tagTotalsFollowTheView() {
+        UUID member = TestOwner.addMember(jdbc, household, "member@example.com", "Sam");
+        UUID secret = account("Secret", AccountKind.CASH, "USD");
+        jdbc.sql(
+                        "update accounts set visibility = 'private', owner_user_id = :m"
+                                + " where id = :id")
+                .param("m", member)
+                .param("id", secret)
+                .update();
+        tag(
+                "Trip",
+                add(checking, "-10.00", "food.groceries"),
+                add(secret, "-70.00", "food.groceries"));
+
+        assertThat(reports.tagTotals(household, NOV_RANGE, NONE))
+                .extracting(t -> t.spending().toPlainString())
+                .containsExactly("10.00");
+        for (var expected : Map.of(owner, "10.00", member, "70.00").entrySet()) {
+            assertThat(
+                            reports.tagTotals(
+                                    household,
+                                    NOV_RANGE,
+                                    new ReportFilter(null, null, null, expected.getKey())))
+                    .extracting(t -> t.spending().toPlainString())
+                    .containsExactly(expected.getValue());
+        }
+    }
 }

@@ -171,6 +171,48 @@ public class ReportTotals {
                 .list();
     }
 
+    /** One tag's spending. {@code color} is a key of {@code TagPalette}. */
+    public record TagSpendingTotal(
+            UUID id, String name, String color, BigDecimal spending, int transactionCount) {}
+
+    /** The SQL of the per-tag spending read, for the same reason as {@link #monthlyTotalsSql}. */
+    static String tagTotalsSql(ReportFilter filter) {
+        return """
+                select tg.id, tg.name, tg.color, (-sum(s.amount))::numeric(14,2) as spending,
+                       count(*)::int as n
+                from (select r.id, r.amount
+                """
+                + countedRows(filter, "")
+                + """
+                 and c.kind = 'spending') s
+                join transaction_tags tt
+                  on tt.transaction_id = s.id and tt.household_id = :householdId
+                join tags tg on tg.id = tt.tag_id and tg.household_id = :householdId
+                group by tg.id, tg.name, tg.color
+                having -sum(s.amount) > 0
+                order by spending desc, lower(tg.name), tg.name
+                """;
+    }
+
+    /**
+     * Each tag's spending over the counted rows, most first; {@code transactionCount} is the
+     * spending rows behind it, refunds included. A tag whose refunds cover its spending is left
+     * out. A row with two tags counts under both, so the tags don't add up to total spending.
+     */
+    public List<TagSpendingTotal> tagTotals(
+            UUID householdId, ReportRange range, ReportFilter filter) {
+        return bind(jdbcClient.sql(tagTotalsSql(filter)), householdId, range, filter)
+                .query(
+                        (rs, i) ->
+                                new TagSpendingTotal(
+                                        rs.getObject("id", UUID.class),
+                                        rs.getString("name"),
+                                        rs.getString("color"),
+                                        rs.getBigDecimal("spending"),
+                                        rs.getInt("n")))
+                .list();
+    }
+
     /**
      * Money moved into investments, as a positive number per month: the same measure as {@code
      * RankFactsRepository.investedByDay} (outflows categorized {@code transfer.investment} from an

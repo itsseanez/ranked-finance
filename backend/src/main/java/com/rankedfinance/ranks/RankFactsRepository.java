@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.NavigableMap;
@@ -37,6 +38,16 @@ public class RankFactsRepository {
               and not (a.closed_on is not null and t.date > a.closed_on)
               and t.pending = false
               and not exists (select 1 from transactions c where c.parent_transaction_id = t.id)
+            """
+                    .formatted(Visibility.SHARED_ONLY);
+
+    private static final String BALANCES_ON_DATES =
+            """
+            select s.date, s.account_id, s.balance
+            from balance_snapshots s
+            join accounts a on a.id = s.account_id
+            where s.household_id = :householdId and s.date in (:dates)
+              and %s
             """
                     .formatted(Visibility.SHARED_ONLY);
 
@@ -158,6 +169,31 @@ public class RankFactsRepository {
                 .param("householdId", householdId)
                 .param("from", from)
                 .param("to", to)
+                .query(
+                        rs -> {
+                            balances.computeIfAbsent(
+                                            rs.getDate("date").toLocalDate(), d -> new HashMap<>())
+                                    .put(
+                                            rs.getObject("account_id", UUID.class),
+                                            rs.getBigDecimal("balance"));
+                        });
+        return balances;
+    }
+
+    /**
+     * The same as {@link #balancesByDay} for a few separate days, reading only those days' rows: a
+     * year's first and last day, say, without the days between.
+     */
+    public Map<LocalDate, Map<UUID, BigDecimal>> balancesOnDates(
+            UUID householdId, Collection<LocalDate> dates) {
+        Map<LocalDate, Map<UUID, BigDecimal>> balances = new HashMap<>();
+        if (dates.isEmpty()) {
+            return balances;
+        }
+        jdbcClient
+                .sql(BALANCES_ON_DATES)
+                .param("householdId", householdId)
+                .param("dates", Set.copyOf(dates))
                 .query(
                         rs -> {
                             balances.computeIfAbsent(
