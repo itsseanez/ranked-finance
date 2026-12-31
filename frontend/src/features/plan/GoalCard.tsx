@@ -1,20 +1,23 @@
 import { useSortable } from "@dnd-kit/sortable";
-import { GripVertical } from "lucide-react";
+import { Check, GripVertical, TriangleAlert } from "lucide-react";
 import { useState, type CSSProperties } from "react";
+import { Link } from "react-router";
+import { Figures } from "@/components/Figures";
 import { FormError } from "@/components/Field";
 import { Menu, type MenuItem } from "@/components/Menu";
 import { Modal } from "@/components/Modal";
-import { badge, dangerButton } from "@/components/styles";
+import { badge, dangerButton, textLink } from "@/components/styles";
 import {
-  CardFrame,
-  StatusWord,
+  StatusPill,
   StepDate,
+  StepNumber,
   StepProgress,
 } from "@/features/plan/StepCard";
 import { text, type StepContext } from "@/features/plan/text";
+import { useCanEdit } from "@/lib/can-edit";
+import { planStepId } from "@/lib/card-links";
 import { messageFor } from "@/lib/errors";
 import { formatMonth } from "@/lib/money";
-import { useCanEdit } from "@/lib/can-edit";
 import { useDeleteGoal, type GoalMove, type PlanStep } from "@/lib/plan";
 
 /** Where the menu's Move up and Move down take the goal; missing at either end of the route. */
@@ -64,11 +67,54 @@ function DeleteGoalDialog({
 }
 
 const handleClass =
-  "grid size-11 shrink-0 cursor-grab touch-none place-items-center rounded-xl text-ink/70 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:cursor-grabbing";
+  "grid size-11 shrink-0 cursor-grab touch-none place-items-center rounded-xl text-ink/70 hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:cursor-grabbing";
+
+const menuButtonClass =
+  "grid size-11 place-items-center rounded-xl border border-line bg-card text-ink/80 hover:bg-accent-tint hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
+/** Pure lifted preview rendered inside dnd-kit's DragOverlay while a goal is being dragged. */
+export function GoalCardPreview({
+  step,
+  context,
+}: {
+  step: PlanStep;
+  context: StepContext;
+}) {
+  const title = text.step.title(step, context);
+  const detail = text.step.detail(step, context);
+  return (
+    <div className="@container rounded-2xl border border-accent/50 bg-card p-4 shadow-xl sm:p-5">
+      <div className="flex items-start gap-3">
+        <StepNumber step={step} />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-start justify-between gap-2 pt-0.5">
+            <h4 className="min-w-0 flex-1 text-[16px] leading-snug font-semibold tracking-tight">
+              {title}
+            </h4>
+            <GripVertical className="size-4 shrink-0 text-ink/50" aria-hidden />
+          </div>
+          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            <span
+              className={`${badge} border-accent/20 bg-accent-tint text-accent`}
+            >
+              {text.goals.badge}
+            </span>
+            <StatusPill step={step} />
+          </div>
+        </div>
+      </div>
+      {detail && (
+        <p className="mt-2.5 text-sm text-ink/70 tabular-nums sm:pl-11">
+          <Figures text={detail} />
+        </p>
+      )}
+    </div>
+  );
+}
 
 /**
- * A personal goal: dashed, so it reads as yours rather than a rank's. It drags by its handle
- * (pointer or keyboard), and its menu edits, moves, or deletes it.
+ * A personal goal: standalone dashed card so it reads as yours rather than a locked rank step.
+ * It drags by its handle (pointer or keyboard), and its menu edits, moves, or deletes it.
  */
 export function GoalCard({
   step,
@@ -85,11 +131,18 @@ export function GoalCard({
 }) {
   const sortable = useSortable({ id: step.id ?? "" });
   const [deleting, setDeleting] = useState(false);
+  const canEdit = useCanEdit();
   const title = text.step.title(step, context);
   const detail = text.step.detail(step, context);
-  const by = step.targetDate
-    ? text.goals.by(formatMonth(step.targetDate.slice(0, 7)))
+  const targetMonth = step.targetDate
+    ? formatMonth(step.targetDate.slice(0, 7))
     : null;
+  const unreachable = step.reachable === false;
+  // Avoid repeating "not at your current pace" twice when the target-date row already flags it.
+  const hideStepDate =
+    step.projection === "no_pace" && Boolean(targetMonth) && unreachable;
+  const showTargetRow =
+    Boolean(targetMonth) || (unreachable && step.projection !== "no_pace");
 
   const t = sortable.transform;
   const style: CSSProperties = {
@@ -98,14 +151,10 @@ export function GoalCard({
     ...(sortable.isDragging && { position: "relative", zIndex: 10 }),
   };
 
-  // A guest sees the goal but can't edit, reorder, or delete it.
-  const canEdit = useCanEdit();
   const items: MenuItem<MenuAction>[] = [
     { id: "edit", label: text.goals.edit },
-    ...(moves.up ? [{ id: "up" as const, label: text.goals.moveUp }] : []),
-    ...(moves.down
-      ? [{ id: "down" as const, label: text.goals.moveDown }]
-      : []),
+    { id: "up", label: text.goals.moveUp, disabled: !moves.up },
+    { id: "down", label: text.goals.moveDown, disabled: !moves.down },
     { id: "delete", label: text.goals.delete, danger: true },
   ];
   const onSelect = (action: MenuAction) => {
@@ -115,54 +164,111 @@ export function GoalCard({
     else if (to) onMove(to);
   };
 
+  const frame = sortable.isDragging
+    ? "border-accent bg-card opacity-35"
+    : step.status === "now"
+      ? "border-accent bg-accent-tint rank-row-active"
+      : "border-ink/35 bg-card hover:border-ink/50";
+
   return (
-    <CardFrame step={step} dashed frameRef={sortable.setNodeRef} style={style}>
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="pt-2 text-[17px] font-semibold">{title}</h3>
-        {canEdit && (
-          <div className="-mt-1 -mr-1 flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              ref={sortable.setActivatorNodeRef}
-              {...sortable.attributes}
-              {...sortable.listeners}
-              aria-label={text.goals.handle(title)}
-              className={handleClass}
+    <li
+      ref={sortable.setNodeRef}
+      id={step.number != null ? planStepId(step.number) : undefined}
+      tabIndex={step.number != null ? -1 : undefined}
+      aria-current={step.status === "now" ? "step" : undefined}
+      style={style}
+      className={`scroll-mt-4 overflow-hidden rounded-2xl border border-dashed p-4 focus:outline-none @min-[28rem]:p-5 ${frame}`}
+    >
+      <div className="flex items-start gap-3">
+        <StepNumber step={step} />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-2">
+            <h4 className="min-w-0 flex-1 pt-0.5 text-[16px] leading-snug font-semibold tracking-tight">
+              {title}
+            </h4>
+            {canEdit && (
+              <div className="-my-1.5 -mr-1.5 flex shrink-0 items-center gap-0.5">
+                <button
+                  type="button"
+                  ref={sortable.setActivatorNodeRef}
+                  {...sortable.attributes}
+                  {...sortable.listeners}
+                  title={text.goals.dragHint}
+                  aria-label={text.goals.handle(title)}
+                  className={handleClass}
+                >
+                  <GripVertical className="size-4" aria-hidden />
+                </button>
+                <Menu
+                  label={text.goals.menu(title)}
+                  items={items}
+                  onSelect={onSelect}
+                  buttonClassName={menuButtonClass}
+                />
+              </div>
+            )}
+          </div>
+          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            <span
+              className={`${badge} border-accent/20 bg-accent-tint text-accent`}
             >
-              <GripVertical className="size-4" aria-hidden />
-            </button>
-            <Menu
-              label={text.goals.menu(title)}
-              items={items}
-              onSelect={onSelect}
-            />
+              {text.goals.badge}
+            </span>
+            <StatusPill step={step} />
+          </div>
+        </div>
+      </div>
+
+      <div className="@min-[28rem]:pl-11">
+        {step.percent != null && step.status !== "done" && (
+          <div className="mt-3">
+            <StepProgress step={step} title={title} />
           </div>
         )}
-      </div>
-      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-        <span
-          className={`${badge} border-accent-tint bg-accent-tint text-accent`}
-        >
-          {text.goals.badge}
-        </span>
-        <StatusWord step={step} />
-      </div>
-      <StepProgress step={step} title={title} />
-      <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <p className="text-sm text-ink/70">{detail}</p>
-        <StepDate step={step} />
-      </div>
-      {(by || !step.reachable) && (
-        <p className="mt-1 text-sm">
-          {by}
-          {by && !step.reachable && " · "}
-          {!step.reachable && (
-            <span className="font-medium text-warn">
-              {text.goals.notReachable}
-            </span>
+        <div className="mt-2.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          {detail ? (
+            <p className="text-sm text-ink/70 tabular-nums">
+              <Figures text={detail} />
+            </p>
+          ) : (
+            <span />
           )}
-        </p>
-      )}
+          {!hideStepDate && <StepDate step={step} />}
+        </div>
+        {showTargetRow && (
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+            {targetMonth && (
+              <span className="text-ink/70">
+                {text.goals.targetLabel(targetMonth)}
+              </span>
+            )}
+            {unreachable ? (
+              <span className="inline-flex items-center gap-1 font-medium text-warn">
+                <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
+                {text.goals.notReachable}
+              </span>
+            ) : (
+              targetMonth &&
+              step.projection === "projected" && (
+                <span
+                  className={`${badge} border-gain/30 bg-gain/[0.08] text-gain-strong`}
+                >
+                  <Check className="size-3" aria-hidden />
+                  {text.goals.onTrack}
+                </span>
+              )
+            )}
+          </div>
+        )}
+        {step.accountId && step.accountName && (
+          <p className="mt-2 text-sm">
+            <Link to={`/accounts/${step.accountId}`} className={textLink}>
+              {text.step.actions.viewAccount(step.accountName)}
+            </Link>
+          </p>
+        )}
+      </div>
+
       {deleting && (
         <DeleteGoalDialog
           step={step}
@@ -170,6 +276,6 @@ export function GoalCard({
           onClose={() => setDeleting(false)}
         />
       )}
-    </CardFrame>
+    </li>
   );
 }

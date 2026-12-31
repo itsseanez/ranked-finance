@@ -1,6 +1,13 @@
 import { formatMoney } from "@/lib/money";
 import type { PlanStep, PlanView } from "@/lib/plan";
-import { days, plain, projectionPhrase, rankText } from "@/lib/rank-text";
+import {
+  days,
+  percentOf,
+  plain,
+  plural,
+  projectionPhrase,
+  rankText,
+} from "@/lib/rank-text";
 import {
   capital,
   rankName,
@@ -100,6 +107,11 @@ function status(step: PlanStep): string {
     : word;
 }
 
+/** The status word alone, for pills sitting beside a progress bar. */
+function statusWord(step: PlanStep): string {
+  return statuses[step.status ?? ""] ?? "";
+}
+
 const noPace = "Not at your current pace";
 
 /**
@@ -148,15 +160,40 @@ function unlocks(step: PlanStep, ladder: RankView[]): string {
   return place ? `Unlocks ${name} · ${place}` : `Unlocks ${name}`;
 }
 
-/** "$1,900 a month", and where it comes from; or why there is no number yet. */
-function free(plan: PlanView): { amount: string; source: string } | null {
+export type FreeSummary = {
+  amount: string;
+  perMonth: string;
+  income: string;
+  expenses: string;
+  monthsLabel: string;
+  positive: boolean;
+  negative: boolean;
+  /** Decorative share (0–100) for the income vs. expenses bar; 0 when income isn't positive. */
+  expenseShare: number;
+};
+
+/** "$1,900", its income and expenses breakdown, and averaging window; null without history. */
+function free(plan: PlanView): FreeSummary | null {
   if (plan.freePerMonth == null) return null;
   const currency = plan.currency ?? "USD";
   const money = (v: string | undefined) => formatMoney(v ?? "0", currency);
   const months = plan.months ?? 0;
+  const freeValue = Number(plan.freePerMonth);
+  const incomeValue = Number(plan.income ?? "0");
+  const expensesValue = Number(plan.expenses ?? "0");
+  const expenseShare =
+    incomeValue > 0
+      ? Math.max(0, Math.min(100, (expensesValue / incomeValue) * 100))
+      : 0;
   return {
-    amount: `${money(plan.freePerMonth)} a month`,
-    source: `${money(plan.income)} income − ${money(plan.expenses)} expenses, average of ${months} ${months === 1 ? "month" : "months"}`,
+    amount: money(plan.freePerMonth),
+    perMonth: "a month",
+    income: money(plan.income),
+    expenses: money(plan.expenses),
+    monthsLabel: `Average of ${months} complete ${plural(months, "month", "months")}`,
+    positive: freeValue > 0,
+    negative: freeValue < 0,
+    expenseShare,
   };
 }
 
@@ -166,21 +203,36 @@ export const text = {
   subtitle:
     "Rank steps are built from your accounts and stay in ladder order. Add personal goals anywhere between them.",
   addGoal: "Add a personal goal",
-  loading: "Loading…",
+  loading: "Loading your plan…",
   loadFailed: "Your plan couldn't be loaded.",
+  retry: "Try again",
   routeHeading: "Your route up the ladder",
+  routeCount: (steps: number) =>
+    `${steps} ${plural(steps, "step", "steps")} left`,
+  allDoneHeading: "Every rank is reached",
   allDone: "Every rank is reached. Add a personal goal to keep going.",
+  growthNote: (growth: string) =>
+    `Projected dates for Diamond through Legend assume ${percentOf(growth)}% a year investment return, after inflation.`,
   reached: {
     line: (names: string[]) =>
       `Reached: ${new Intl.ListFormat(undefined, { style: "long", type: "conjunction" }).format(names)}`,
-    show: "Show finished steps",
-    hide: "Hide finished steps",
+    ofTotal: (reached: number, total: number) =>
+      `${reached} of ${total} ${plural(total, "rank", "ranks")}`,
+    show: "Show steps",
+    hide: "Hide steps",
   },
   goals: {
     heading: "Personal goals",
     badge: "Personal goal",
     by: (month: string) => `By ${month}`,
+    targetLabel: (month: string) => `Target ${month}`,
+    onTrack: "On track",
     notReachable: "Not reachable at this pace",
+    dragHint: "Drag to reorder",
+    emptyPrompt: {
+      title: "Have a milestone coming up?",
+      body: "Add a personal goal between any two ranks to see how it affects your dates.",
+    },
     handle: (name: string) => `Move ${name}`,
     menu: (name: string) => `More for ${name}`,
     edit: "Edit",
@@ -215,13 +267,20 @@ export const text = {
       addTitle: "Add a personal goal",
       editTitle: "Edit personal goal",
       name: "Name",
+      namePlaceholder: "e.g., Move-out fund, wedding, new car",
       amount: "Target amount",
+      amountPlaceholder: "5,000",
       date: "Target date (optional)",
       account: "Keep it in (optional)",
       accountHint: "Its balance counts toward the goal.",
+      accountOption: (name: string, balance?: string, currency?: string) =>
+        balance != null && currency
+          ? `${name} · ${formatMoney(balance, currency)}`
+          : name,
       noAccount: "No particular account",
       unavailableAccount: (name: string) => `${name} (no longer available)`,
       where: "Where in your plan",
+      whereHint: "Goals placed ahead of a rank shift its projected date.",
       before: "Before everything",
       after: (rankName: string) => `After ${rankName}`,
       add: "Add goal",
@@ -233,40 +292,70 @@ export const text = {
     },
   },
   step: {
-    locked: "Locked in order",
+    locked: "Locked",
+    recoveryBadge: "Recovery",
     title,
     detail,
     status,
+    statusWord,
     date,
     recoveryTag,
     part,
     unlocks,
     progress: (title: string) => `Progress on ${title}`,
+    percent: (value: number) => `${value}%`,
     done: "Done",
+    actions: {
+      addAccount: "Add an account",
+      chooseEmergencyFund: "Choose in Accounts",
+      enterApr: "Enter APR",
+      viewAccount: (name: string) => `View ${name}`,
+    },
     route: {
+      label: "Low-rate loan option",
       legend: (title: string) => `How to handle: ${title}`,
       payOff: "Pay it off",
       buildCover: "Build the cover",
+      helper:
+        "Pay off the balance, or grow your emergency fund beyond Gold to cover it and keep the loan.",
     },
   },
   payoffOrder: {
     legend: (rank: string) => `Payoff order for ${rank}`,
-    highestApr: "Highest APR first",
-    smallestBalance: "Smallest balance first",
+    highestApr: "Highest APR",
+    smallestBalance: "Smallest balance",
+    hint: (order: string) =>
+      order === "smallest_balance"
+        ? "Gets a quicker win"
+        : "Saves the most interest",
   },
   how: {
     heading: "How steps are made",
-    lead: "Each rank becomes one step per action, using your real accounts: one step per debt, one per savings target.",
-    order:
-      "When a rank has two or more debts, pick the order: highest APR first saves the most interest, smallest balance first gets a quicker win.",
-    locked:
-      "Rank steps can't be moved or removed. When an account changes (a new card, a paid-off loan), the steps update on their own.",
+    builtTitle: "Built from real accounts",
+    builtBody:
+      "Each rank becomes one step per action: one per debt, one per savings target.",
+    lockedTitle: "Locked in ladder order",
+    lockedBody:
+      "Rank steps can't be moved or removed. They update on their own as balances change.",
+    orderTitle: "Choose payoff order",
+    orderBody:
+      "With two or more debts in a rank, pick highest APR first to save interest or smallest balance for quicker wins.",
+    goalsTitle: "Flexible personal goals",
+    goalsBody:
+      "Drag personal goals between any two rank groups to see how they shift your projected dates.",
   },
   free: {
     heading: "Free for your plan",
     amounts: free,
+    incomeLabel: "Monthly income",
+    expensesLabel: "Monthly expenses",
+    cashFlowLink: "Cash flow",
     none: "Needs 2 months of history",
-    note: "It goes to your first unfinished step each month, then on to the next.",
+    noneNote:
+      "Once two complete months are tracked, your monthly surplus and step dates will appear here.",
+    frozenNote:
+      "Spending meets or exceeds income, so money steps show no projected date until cash flow is positive.",
+    note: "Flows to Step 1 each month, then rolls to the next.",
   },
   rankGoal: (rank: RankView, currency: string) =>
     capital(rankText.goal(rank, currency)),

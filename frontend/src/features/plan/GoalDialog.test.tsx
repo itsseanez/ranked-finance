@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GoalDialog } from "@/features/plan/GoalDialog";
 import { PlanRoute } from "@/features/plan/PlanRoute";
@@ -91,7 +92,7 @@ function withClient(children: ReactNode) {
         return client;
       })()}
     >
-      {children}
+      <MemoryRouter>{children}</MemoryRouter>
     </QueryClientProvider>
   );
 }
@@ -157,7 +158,7 @@ describe("GoalDialog", () => {
     await userEvent.type(screen.getByLabelText("Target amount"), "5,000");
     await userEvent.selectOptions(
       await screen.findByLabelText(/Keep it in/),
-      await screen.findByRole("option", { name: "Ally Savings" }),
+      await screen.findByRole("option", { name: "Ally Savings · $1,200" }),
     );
     await userEvent.click(screen.getByRole("button", { name: "Add goal" }));
 
