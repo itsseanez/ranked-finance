@@ -151,6 +151,7 @@ export function GoalDialog({
               className={inputClass}
               value={name}
               onChange={(e) => setName(e.target.value)}
+              placeholder={t.namePlaceholder}
               autoComplete="off"
             />
           )}
@@ -162,6 +163,7 @@ export function GoalDialog({
               className={inputClass}
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
+              placeholder={t.amountPlaceholder}
               inputMode="decimal"
               autoComplete="off"
             />
@@ -194,13 +196,17 @@ export function GoalDialog({
               )}
               {(accounts.data ?? []).map((a) => (
                 <option key={a.id} value={a.id}>
-                  {a.name}
+                  {t.accountOption(
+                    a.name ?? "",
+                    a.balance,
+                    a.currency ?? plan.currency ?? "USD",
+                  )}
                 </option>
               ))}
             </select>
           )}
         </Field>
-        <Field label={t.where} error={errors.where}>
+        <Field label={t.where} hint={t.whereHint} error={errors.where}>
           {(props) => (
             <select
               {...props}

@@ -1044,7 +1044,8 @@ progress.rank-bar.rank-bar-own::-moz-progress-bar {
  * in "Your rank"), and a quiet warning wash for an at-risk banner, regaining row, or row hint.
  */
 .rank-row-active {
-  box-shadow: inset 3px 0 0 0 var(--banner-line, var(--own-accent));
+  box-shadow: inset 3px 0 0 0
+    var(--banner-line, var(--own-accent, var(--color-accent-line)));
 }
 .rank-row-warn {
   background-color: color-mix(in srgb, var(--color-warn) 5%, var(--color-card));

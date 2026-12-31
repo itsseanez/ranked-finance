@@ -1,6 +1,7 @@
 import {
   closestCorners,
   DndContext,
+  DragOverlay,
   KeyboardSensor,
   MeasuringStrategy,
   PointerSensor,
@@ -10,6 +11,7 @@ import {
   type Announcements,
   type DragEndEvent,
   type DragOverEvent,
+  type DragStartEvent,
   type UniqueIdentifier,
 } from "@dnd-kit/core";
 import {
@@ -18,18 +20,37 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { LockKeyhole } from "lucide-react";
+import {
+  ArrowDownToLine,
+  LockKeyhole,
+  Plus,
+  TriangleAlert,
+} from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { Figures } from "@/components/Figures";
 import { RankCrest } from "@/components/RankCrest";
-import { GoalCard, type GoalMoves } from "@/features/plan/GoalCard";
+import {
+  accentButton,
+  badge,
+  card,
+  cardDashed,
+  primaryButton,
+} from "@/components/styles";
+import {
+  GoalCard,
+  GoalCardPreview,
+  type GoalMoves,
+} from "@/features/plan/GoalCard";
 import { PayoffOrderToggle } from "@/features/plan/PayoffOrderToggle";
+import { rankStyle } from "@/features/plan/rank-style";
 import { StepCard } from "@/features/plan/StepCard";
 import { text, type StepContext } from "@/features/plan/text";
+import { useCanEdit } from "@/lib/can-edit";
 import {
+  goalMove,
   offersPayoffOrder,
   routeSlots,
   useMoveGoal,
-  goalMove,
   type GoalMove,
   type PlanSection,
   type PlanStep,
@@ -54,24 +75,42 @@ function RankHeader({
   const rank = context.ladder.find((r) => r.key === section.rank);
   const name = rank?.name ?? section.rank ?? "";
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-3">
+    <div
+      className={`flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3.5 @min-[28rem]:px-5 @min-[28rem]:py-4 ${
+        section.recovery
+          ? "rank-row-warn border-warn/25"
+          : "border-line bg-ink/[0.02]"
+      }`}
+    >
+      <div className="flex min-w-0 items-center gap-3">
         <RankCrest
           rank={section.rank ?? null}
-          size="sm"
+          size="md"
           look={rankLook(rank, context.ladder)}
         />
-        <div>
-          <div className="flex flex-wrap items-center gap-x-2.5">
-            <h3 className="text-[15px] font-semibold">{name}</h3>
-            <span className="flex items-center gap-1 text-xs text-ink/70">
-              <LockKeyhole className="size-3.5" aria-hidden />
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h3 className="text-[17px] leading-snug font-semibold tracking-tight">
+              {name}
+            </h3>
+            <span
+              className={`${badge} border-line bg-card text-ink/70 whitespace-nowrap`}
+            >
+              <LockKeyhole className="size-3" aria-hidden />
               {text.step.locked}
             </span>
+            {section.recovery && (
+              <span
+                className={`${badge} border-warn/45 bg-card text-warn whitespace-nowrap`}
+              >
+                <TriangleAlert className="size-3" aria-hidden />
+                {text.step.recoveryBadge}
+              </span>
+            )}
           </div>
           {rank && (
-            <p className="text-sm text-ink/70">
-              {text.rankGoal(rank, context.currency)}
+            <p className="mt-0.5 text-sm text-ink/70">
+              <Figures text={text.rankGoal(rank, context.currency)} />
             </p>
           )}
         </div>
@@ -88,12 +127,14 @@ function RankHeader({
 
 function GoalsHeader() {
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-2.5 px-1">
       <span
         aria-hidden
-        className="size-6 shrink-0 rounded-full border-2 border-dashed border-ink/40"
+        className="size-5 shrink-0 rounded-full border-2 border-dashed border-ink/40"
       />
-      <h3 className="text-[15px] font-semibold">{text.goals.heading}</h3>
+      <h3 className="text-[17px] leading-snug font-semibold tracking-tight">
+        {text.goals.heading}
+      </h3>
     </div>
   );
 }
@@ -125,14 +166,15 @@ function GoalGap({
           {ids.length > 0 ? (
             <ul className="flex flex-col gap-3">{ids.map(renderGoal)}</ul>
           ) : (
-            // Over the zone, the words and the border style change too, not only the color.
+            // Over the zone, the words, icon, and border style change too, not only the color.
             <p
-              className={`flex min-h-11 items-center justify-center rounded-2xl border-2 px-4 py-2 text-sm ${
+              className={`flex min-h-12 items-center justify-center gap-2 rounded-2xl border-2 px-4 py-2.5 text-sm ${
                 isOver
                   ? "border-solid border-accent bg-accent-tint font-semibold text-accent"
                   : "border-dashed border-ink/30 text-ink/70"
               }`}
             >
+              <ArrowDownToLine className="size-4 shrink-0" aria-hidden />
               {isOver
                 ? text.goals.releaseHere(where)
                 : text.goals.dropHere(where)}
@@ -167,28 +209,35 @@ function menuMoves(
 }
 
 /**
- * Everything still to do, in order: rank sections (a rank with nothing to take is hidden) and the
- * personal goals between them. Goals drag between gaps by pointer or keyboard; rank steps stay put.
+ * Everything still to do, in order: grouped rank cards (a rank with nothing to take is hidden) and
+ * dashed personal goal cards between them, connected along a quiet vertical spine. Goals drag
+ * between gaps by pointer or keyboard with a lifted overlay; rank steps stay locked in order.
  */
 export function PlanRoute({
   plan,
   context,
   onEditGoal,
+  onAddGoal,
+  growth,
 }: {
   plan: PlanView;
   context: StepContext;
   onEditGoal: (step: PlanStep, afterRank: string | null) => void;
+  onAddGoal?: () => void;
+  growth?: string;
 }) {
   const move = useMoveGoal();
+  const canEdit = useCanEdit();
   // The order while dragging. After a drop it stays until the plan changes (the optimistic move),
   // so the card doesn't flash back to where it was for a frame.
   const [drag, setDrag] = useState<{
     items: Items;
     active: boolean;
+    activeId: string | null;
     plan: PlanView;
   } | null>(null);
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     }),
@@ -220,6 +269,14 @@ export function PlanRoute({
   // A failed move puts the plan back as it was, so the held drag order goes too.
   const doMove = (to: GoalMove) =>
     move.mutate(to, { onSettled: () => setDrag(null) });
+
+  const onDragStart = ({ active }: DragStartEvent) =>
+    setDrag({
+      items,
+      active: true,
+      activeId: String(active.id),
+      plan,
+    });
 
   const onDragOver = ({ active, over }: DragOverEvent) => {
     if (!over || !drag) return;
@@ -263,7 +320,12 @@ export function PlanRoute({
       setDrag(null);
       return;
     }
-    setDrag({ items: { ...drag.items, [to]: list }, active: false, plan });
+    setDrag({
+      items: { ...drag.items, [to]: list },
+      active: false,
+      activeId: null,
+      plan,
+    });
     doMove(goalMove(plan, id, gap.key, index));
   };
 
@@ -297,10 +359,47 @@ export function PlanRoute({
   const visibleRanks = slots.some(
     (s) => s.kind === "rank" && (s.section.steps ?? []).length > 0,
   );
-  if (!visibleRanks && steps.size === 0)
-    return <p className="text-[15px] text-ink/70">{text.allDone}</p>;
+  if (!visibleRanks && steps.size === 0) {
+    return (
+      <div
+        className={`${card} flex flex-col items-center gap-3 p-6 text-center @min-[28rem]:p-8`}
+      >
+        <RankCrest rank="legend" size="lg" look="filled" />
+        <h3 className="text-lg font-semibold">{text.allDoneHeading}</h3>
+        <p className="max-w-md text-sm text-ink/70">{text.allDone}</p>
+        {canEdit && onAddGoal && (
+          <button
+            type="button"
+            className={`${primaryButton} mt-1`}
+            onClick={onAddGoal}
+          >
+            <Plus className="size-4" aria-hidden />
+            {text.addGoal}
+          </button>
+        )}
+      </div>
+    );
+  }
 
   const dragging = Boolean(drag?.active);
+  const activeStep =
+    drag?.active && drag.activeId ? steps.get(drag.activeId) : undefined;
+  const visibleSlots = slots.filter((slot) =>
+    slot.kind === "rank"
+      ? (slot.section.steps ?? []).length > 0
+      : (items[slot.key]?.length ?? 0) > 0 || dragging,
+  );
+  const showsGrowthNote =
+    Boolean(growth) &&
+    (plan.route ?? []).some(
+      (section) =>
+        section.kind === "rank" &&
+        (section.steps ?? []).some(
+          (step) =>
+            step.action === "reach_livable" && step.projection === "projected",
+        ),
+    );
+
   return (
     <DndContext
       sensors={sensors}
@@ -311,7 +410,7 @@ export function PlanRoute({
         announcements,
         screenReaderInstructions: { draggable: t.instructions },
       }}
-      onDragStart={() => setDrag({ items, active: true, plan })}
+      onDragStart={onDragStart}
       onDragOver={onDragOver}
       onDragEnd={onDragEnd}
       onDragCancel={() => setDrag(null)}
@@ -321,49 +420,96 @@ export function PlanRoute({
           {text.goals.moveFailed}
         </p>
       )}
-      <div className="flex flex-col gap-6">
-        {slots.map((slot) => {
+      <div className="flex flex-col">
+        {visibleSlots.map((slot, index) => {
+          const connector =
+            index > 0 ? (
+              <div
+                aria-hidden
+                className="ml-[31px] h-4 w-0.5 bg-line @min-[28rem]:ml-[35px]"
+              />
+            ) : null;
           if (slot.kind === "rank") {
             const section = slot.section;
-            if ((section.steps ?? []).length === 0) return null;
             return (
-              <section key={slot.key} className="flex flex-col gap-3">
-                <RankHeader section={section} plan={plan} context={context} />
-                <ul className="flex flex-col gap-3">
-                  {(section.steps ?? []).map((step) => (
-                    <StepCard key={step.id} step={step} context={context} />
-                  ))}
-                </ul>
-              </section>
+              <div key={slot.key}>
+                {connector}
+                <section
+                  style={rankStyle(section.rank)}
+                  className={`rank-own overflow-hidden rounded-2xl border bg-card ${
+                    section.recovery ? "border-warn/40" : "border-line"
+                  }`}
+                >
+                  <RankHeader section={section} plan={plan} context={context} />
+                  <ol className="divide-y divide-line">
+                    {(section.steps ?? []).map((step) => (
+                      <StepCard key={step.id} step={step} context={context} />
+                    ))}
+                  </ol>
+                </section>
+              </div>
             );
           }
           const g = gaps.indexOf(slot);
           return (
-            <GoalGap
-              key={slot.key}
-              gap={slot}
-              ids={items[slot.key] ?? []}
-              where={whereOf(slot.key)}
-              dragging={dragging}
-              renderGoal={(id) => {
-                const step = steps.get(id);
-                if (!step) return null;
-                const i = slot.steps.indexOf(step);
-                return (
-                  <GoalCard
-                    key={id}
-                    step={step}
-                    context={context}
-                    moves={i >= 0 ? menuMoves(plan, id, gaps, g, i) : {}}
-                    onMove={doMove}
-                    onEdit={() => onEditGoal(step, slot.afterRank)}
-                  />
-                );
-              }}
-            />
+            <div key={slot.key}>
+              {connector}
+              <GoalGap
+                gap={slot}
+                ids={items[slot.key] ?? []}
+                where={whereOf(slot.key)}
+                dragging={dragging}
+                renderGoal={(id) => {
+                  const step = steps.get(id);
+                  if (!step) return null;
+                  const i = slot.steps.indexOf(step);
+                  return (
+                    <GoalCard
+                      key={id}
+                      step={step}
+                      context={context}
+                      moves={i >= 0 ? menuMoves(plan, id, gaps, g, i) : {}}
+                      onMove={doMove}
+                      onEdit={() => onEditGoal(step, slot.afterRank)}
+                    />
+                  );
+                }}
+              />
+            </div>
           );
         })}
       </div>
+
+      {visibleRanks && steps.size === 0 && canEdit && onAddGoal && (
+        <div
+          className={`${cardDashed} mt-4 flex flex-wrap items-center justify-between gap-4 p-4 @min-[28rem]:p-5`}
+        >
+          <div className="min-w-0">
+            <p className="text-[15px] font-semibold">
+              {text.goals.emptyPrompt.title}
+            </p>
+            <p className="mt-0.5 text-sm text-ink/70">
+              {text.goals.emptyPrompt.body}
+            </p>
+          </div>
+          <button type="button" className={accentButton} onClick={onAddGoal}>
+            <Plus className="size-3.5" aria-hidden />
+            {text.addGoal}
+          </button>
+        </div>
+      )}
+
+      {showsGrowthNote && growth && (
+        <p className="mt-4 px-1 text-xs leading-relaxed text-ink/70">
+          {text.growthNote(growth)}
+        </p>
+      )}
+
+      <DragOverlay>
+        {activeStep ? (
+          <GoalCardPreview step={activeStep} context={context} />
+        ) : null}
+      </DragOverlay>
     </DndContext>
   );
 }
