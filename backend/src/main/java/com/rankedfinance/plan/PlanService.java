@@ -17,10 +17,13 @@ import com.rankedfinance.ranks.RankDefinitions;
 import com.rankedfinance.ranks.RankRules;
 import com.rankedfinance.ranks.RankService;
 import com.rankedfinance.ranks.RankToday;
+import com.rankedfinance.user.HouseholdRepository;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +54,8 @@ public class PlanService {
     private final IncomeDepositRepository incomeDeposits;
     private final IncomeSourceService income;
     private final CategoryRepository categories;
+    private final HouseholdRepository households;
+    private final Clock clock;
 
     public PlanService(
             PlanRepository repository,
@@ -61,7 +66,9 @@ public class PlanService {
             IncomeSourceRepository incomeSources,
             IncomeDepositRepository incomeDeposits,
             IncomeSourceService income,
-            CategoryRepository categories) {
+            CategoryRepository categories,
+            HouseholdRepository households,
+            Clock clock) {
         this.repository = repository;
         this.accounts = accounts;
         this.rankDefinitions = rankDefinitions;
@@ -71,6 +78,8 @@ public class PlanService {
         this.incomeDeposits = incomeDeposits;
         this.income = income;
         this.categories = categories;
+        this.households = households;
+        this.clock = clock;
     }
 
     /** {@code viewerId} is who is asking: the goal's account must be one they see. */
@@ -79,13 +88,27 @@ public class PlanService {
         writeLock.lock(householdId);
         String name = parseName(request.name());
         BigDecimal amount = parseAmount(request.targetAmount());
+        BigDecimal costChange =
+                request.monthlyCostChange() == null
+                        ? ZERO
+                        : parseCostChange(request.monthlyCostChange());
+        LifeEventPreset preset =
+                request.eventPreset() == null ? null : parsePreset(request.eventPreset());
+        checkEffect(amount, costChange, request.targetDate());
+        if (amount.signum() == 0 && request.accountId() != null) {
+            throw nothingToSave();
+        }
         checkGoalAccount(householdId, viewerId, request.accountId());
         return repository.insertGoal(
                 householdId,
-                name,
-                amount,
-                request.targetDate(),
-                request.accountId(),
+                new PlanGoal.Details(
+                        name,
+                        amount,
+                        request.targetDate(),
+                        request.accountId(),
+                        preset,
+                        costChange,
+                        null),
                 parseRank(request.afterRank()));
     }
 
@@ -98,24 +121,84 @@ public class PlanService {
                 request.targetAmount() == null
                         ? goal.targetAmount()
                         : parseAmount(request.targetAmount());
+        BigDecimal costChange =
+                request.monthlyCostChange() == null
+                        ? goal.monthlyCostChange()
+                        : parseCostChange(request.monthlyCostChange());
+        LifeEventPreset preset = goal.eventPreset();
+        if (Boolean.TRUE.equals(request.clearEventPreset())) {
+            preset = null;
+        } else if (request.eventPreset() != null) {
+            preset = parsePreset(request.eventPreset());
+        }
         LocalDate date =
                 Boolean.TRUE.equals(request.clearTargetDate())
                         ? null
                         : request.targetDate() != null ? request.targetDate() : goal.targetDate();
+        checkEffect(amount, costChange, date);
         UUID accountId = goal.accountId();
+        boolean newAccount =
+                request.accountId() != null && !request.accountId().equals(goal.accountId());
         if (Boolean.TRUE.equals(request.clearAccount())) {
             accountId = null;
-        } else if (request.accountId() != null && !request.accountId().equals(goal.accountId())) {
+        } else if (amount.signum() == 0) {
+            if (newAccount) {
+                throw nothingToSave();
+            }
+            accountId = null; // the one it saved into has nothing left to hold for it
+        } else if (newAccount) {
             // The account the goal already has was allowed when it was linked; it may have closed
             // or become the emergency fund since, and that mustn't block a rename.
             checkGoalAccount(householdId, viewerId, request.accountId());
             accountId = request.accountId();
         }
         Rank afterRank = request.afterRank() == null ? null : parseRank(request.afterRank());
-        repository.updateGoal(householdId, id, name, amount, date, accountId);
+        repository.updateGoal(
+                householdId,
+                id,
+                new PlanGoal.Details(
+                        name,
+                        amount,
+                        date,
+                        accountId,
+                        preset,
+                        costChange,
+                        retiredOn(householdId, goal, request, costChange, date)));
         if (afterRank != null && afterRank != goal.afterRank()) {
             repository.moveGoal(householdId, id, afterRank, Integer.MAX_VALUE);
         }
+    }
+
+    /**
+     * The day the goal's cost change is marked done, after this update: today when asked for, and
+     * none once it is taken back, there is no change left, or the event moved to a later day than
+     * today (it hasn't happened, so its estimate counts again).
+     */
+    private LocalDate retiredOn(
+            UUID householdId,
+            PlanGoal goal,
+            GoalUpdateRequest request,
+            BigDecimal costChange,
+            LocalDate date) {
+        Boolean retire = request.retireCostChange();
+        if (costChange.signum() == 0) {
+            if (Boolean.TRUE.equals(retire)) {
+                throw ApiException.invalidField(
+                        "retireCostChange", "This goal has no monthly cost change to mark done.");
+            }
+            return null;
+        }
+        if (retire != null) {
+            return retire ? today(householdId) : null;
+        }
+        // With a cost change there is always a date (checkEffect).
+        boolean movedLater = !date.equals(goal.targetDate()) && date.isAfter(today(householdId));
+        return movedLater ? null : goal.costChangeRetiredOn();
+    }
+
+    /** Today by the household's clock; reads no rank. */
+    private LocalDate today(UUID householdId) {
+        return LocalDate.now(clock.withZone(households.timeZone(householdId)));
     }
 
     @Transactional
@@ -226,7 +309,8 @@ public class PlanService {
                         plan.guard().isPresent()
                                 ? SpendingGuard.detect(today.flows(), names)
                                 : Optional.empty(),
-                        UnreachableOptions.of(late, names)));
+                        UnreachableOptions.of(late, names),
+                        LifeEvents.goldAfterEvent(plan.goals(), today)));
     }
 
     private Map<String, String> categoryNames() {
@@ -279,6 +363,7 @@ public class PlanService {
      */
     private record Computed(
             RankToday today,
+            List<PlanGoal> goals,
             PayoffOrder order,
             Optional<FreeMoney> free,
             PlanLayout layout,
@@ -336,9 +421,21 @@ public class PlanService {
                         flows.growingAssets(),
                         today.facts().investedAssets().subtract(flows.growingAssets()),
                         flows.monthlyContributions(),
-                        rules.annualGrowth());
+                        rules.annualGrowth(),
+                        LifeEvents.activeCostChanges(goals, today.today()),
+                        rules.spendingMonths(),
+                        livableYears(rules));
         WaterfallResult dates = PlanWaterfall.run(layout, outcomes, inputs, today.today());
-        return new Computed(today, order, free, layout, outcomes, inputs, dates, byId, guard);
+        return new Computed(
+                today, goals, order, free, layout, outcomes, inputs, dates, byId, guard);
+    }
+
+    private static Map<Rank, Integer> livableYears(RankRules rules) {
+        Map<Rank, Integer> years = new EnumMap<>(Rank.class);
+        for (Rank rank : EnumSet.range(Rank.DIAMOND, Rank.LEGEND)) {
+            years.put(rank, rules.spendingMultiple(rank));
+        }
+        return years;
     }
 
     /**
@@ -389,21 +486,59 @@ public class PlanService {
         return name;
     }
 
+    /** What to save: 0 is allowed here, and {@link #checkEffect} says when. */
     private static BigDecimal parseAmount(String value) {
+        BigDecimal amount = parseMoney("targetAmount", value);
+        if (amount.signum() < 0) {
+            throw ApiException.invalidField("targetAmount", "Enter an amount above zero.");
+        }
+        return amount;
+    }
+
+    /** Below 0 when a cost ends. */
+    private static BigDecimal parseCostChange(String value) {
+        return parseMoney("monthlyCostChange", value);
+    }
+
+    private static BigDecimal parseMoney(String field, String value) {
         BigDecimal amount;
         try {
             amount = new BigDecimal(value.strip());
         } catch (RuntimeException e) {
-            throw ApiException.invalidField("targetAmount", "Enter an amount.");
+            throw ApiException.invalidField(field, "Enter an amount.");
         }
-        if (amount.signum() <= 0) {
-            throw ApiException.invalidField("targetAmount", "Enter an amount above zero.");
+        if (amount.signum() == 0) {
+            return ZERO; // "0e-999999999" would take a lot of memory to rescale
         }
-        if (amount.stripTrailingZeros().scale() > 2 || amount.compareTo(MAX_AMOUNT) > 0) {
-            throw ApiException.invalidField(
-                    "targetAmount", "Enter an amount in dollars and cents.");
+        if (amount.stripTrailingZeros().scale() > 2 || amount.abs().compareTo(MAX_AMOUNT) > 0) {
+            throw ApiException.invalidField(field, "Enter an amount in dollars and cents.");
         }
         return amount.setScale(2);
+    }
+
+    private static LifeEventPreset parsePreset(String key) {
+        try {
+            return LifeEventPreset.of(key);
+        } catch (IllegalArgumentException e) {
+            throw ApiException.invalidField("eventPreset", "Unknown life event.");
+        }
+    }
+
+    /** A goal saves for something, changes monthly spending from a date on, or both. */
+    private static void checkEffect(BigDecimal amount, BigDecimal costChange, LocalDate date) {
+        if (amount.signum() == 0 && costChange.signum() == 0) {
+            throw ApiException.invalidField(
+                    "targetAmount", "Enter an amount above zero, or a monthly cost change.");
+        }
+        if (costChange.signum() != 0 && date == null) {
+            throw ApiException.invalidField(
+                    "targetDate", "Enter the date the monthly cost changes.");
+        }
+    }
+
+    private static ApiException nothingToSave() {
+        return ApiException.invalidField(
+                "accountId", "A life event with nothing to save doesn't use an account.");
     }
 
     private static Rank parseRank(String key) {

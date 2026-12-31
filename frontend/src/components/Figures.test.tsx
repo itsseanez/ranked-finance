@@ -92,6 +92,10 @@ describe("Figures", () => {
       "$15,000",
       "Oct 20, 2027",
     ]);
+    expect(strong("+$1,650/mo and -$1,200/mo")).toEqual([
+      "+$1,650/mo",
+      "-$1,200/mo",
+    ]);
     // A lowercase "may" is a word, not a month.
     expect(strong("Your numbers may shift")).toEqual([]);
   });

@@ -2,20 +2,25 @@ package com.rankedfinance.plan;
 
 import static com.rankedfinance.plan.IncomeSourceBuilder.source;
 import static com.rankedfinance.plan.PlanRoutes.cashFlow;
+import static com.rankedfinance.plan.PlanRoutes.change;
 import static com.rankedfinance.plan.PlanRoutes.d;
 import static com.rankedfinance.plan.PlanRoutes.debt;
 import static com.rankedfinance.plan.PlanRoutes.free;
 import static com.rankedfinance.plan.PlanRoutes.fund;
 import static com.rankedfinance.plan.PlanRoutes.gap;
 import static com.rankedfinance.plan.PlanRoutes.goal;
+import static com.rankedfinance.plan.PlanRoutes.invested;
 import static com.rankedfinance.plan.PlanRoutes.layout;
+import static com.rankedfinance.plan.PlanRoutes.livable;
 import static com.rankedfinance.plan.PlanRoutes.metThrough;
+import static com.rankedfinance.plan.PlanRoutes.pureCostChange;
 import static com.rankedfinance.plan.PlanRoutes.section;
 import static com.rankedfinance.plan.PlanRoutes.unknownFree;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.categories.CategoryKind;
 import com.rankedfinance.categories.MonthlyTotalsRepository.MonthTotal;
+import com.rankedfinance.plan.LifeEvents.CostChange;
 import com.rankedfinance.plan.PlanWaterfall.WaterfallInputs;
 import com.rankedfinance.plan.UnreachableOptions.CategorySpend;
 import com.rankedfinance.plan.UnreachableOptions.ExtraShifts;
@@ -427,5 +432,104 @@ class UnreachableOptionsTest {
                                     7))
                     .isPresent();
         }
+    }
+
+    // --- life events ---
+
+    @Test
+    void anEventWithNothingToSaveIsNeverLate() {
+        PlanStep daycare = pureCostChange("Daycare", TODAY.minusDays(3), "900.00", false);
+        PlanStep late = goal("Late", null, "5000.00", IN_SIX_MONTHS);
+        // Nothing is free, so every step that takes money is at no pace.
+        UnreachableOptions.Inputs in =
+                inputs(layout(gap(null, late, daycare)), free("0.00"), List.of(), Flows.none());
+
+        assertThat(UnreachableOptions.unreachable(in)).containsExactly(late);
+        assertThat(UnreachableOptions.of(in, Map.of())).containsOnlyKeys(late.id());
+    }
+
+    @Test
+    void theOptionsCountTheEventsBeforeTheDate() {
+        // 500 a month, then 100 from month 4: 1,500 and 300 by June 11, and 3,000 on time.
+        PlanStep trip = goal("Trip", null, "3000.00", IN_SIX_MONTHS);
+
+        UnreachableOptions options = optionsWith(trip, "500.00", change(4, "400.00"));
+
+        assertThat(options.laterDate().monthsLater()).isEqualTo(12);
+        assertThat(options.smallerGoal()).isEqualTo(new SmallerGoal(d("1800.00"), IN_SIX_MONTHS));
+        assertThat(options.spendLess().monthlyReduction()).isEqualTo(d("200.00"));
+        // One shift is 400 more a month, which makes 900 and then 500.
+        assertThat(options.extraShifts().extraShiftsPerWeek()).isEqualTo(1);
+        assertThat(options.extraShifts().projectedOn()).isEqualTo(TODAY.plusMonths(4));
+    }
+
+    @Test
+    void theCutCanReachIntoWhatAnEventAdds() {
+        // 4,000 is spent now and 1,500 more from the event: 5,500 to cut for 5,000 a month.
+        PlanStep trip = goal("Trip", null, "10000.00", TODAY.plusMonths(2));
+
+        assertThat(optionsWith(trip, "1000.00", change(1, "1500.00")).spendLess())
+                .extracting(UnreachableOptions.SpendLess::monthlyReduction)
+                .isEqualTo(d("5500.00"));
+        // The most the changes come to at once counts, even when it goes away again.
+        assertThat(
+                        optionsWith(trip, "1000.00", change(1, "1500.00"), change(2, "-1500.00"))
+                                .spendLess())
+                .extracting(UnreachableOptions.SpendLess::monthlyReduction)
+                .isEqualTo(d("5500.00"));
+        // One after the date adds nothing to cut, and the month before one can't free more than
+        // comes in.
+        assertThat(optionsWith(trip, "1000.00", change(3, "1500.00")).spendLess())
+                .extracting(UnreachableOptions.SpendLess::monthlyReduction)
+                .isEqualTo(d("4000.00"));
+        PlanStep more = goal("Trip", null, "10000.01", TODAY.plusMonths(2));
+        assertThat(optionsWith(more, "1000.00", change(2, "1500.00")).spendLess()).isNull();
+    }
+
+    @Test
+    void spendingCutDoesNotRaiseASpendingScaledRankAheadOfTheGoalWhenACostEnds() {
+        // Income 5,000, expenses 4,000, free 1,000. Daycare ending (-1,000/mo from month 1) drops
+        // Diamond from 48,000 to 36,000 (gap 1,000) and raises free to 2,000/mo. Diamond takes
+        // all of month 1's surplus into investments, so month 2 alone must fund the 3,500 goal:
+        // a $1,500/mo cut (2,000 + 1,500 = 3,500). Before separating spendingCut, probing the max
+        // cut clamped addedSpending to 0 and jumped Diamond back to 48,000, returning null.
+        PlanStep diamond = livable(Rank.DIAMOND, "35000.00", "48000.00");
+        PlanStep trip = goal("Trip", null, "3500.00", TODAY.plusMonths(2));
+        WaterfallInputs in =
+                PlanRoutes.with(invested("1000.00", "35000.00", "0.00"), change(1, "-1000.00"));
+        PlanLayout route = layout(section(Rank.DIAMOND, diamond), gap(Rank.DIAMOND, trip));
+
+        UnreachableOptions options =
+                UnreachableOptions.of(inputs(route, in, List.of(), Flows.none()), Map.of())
+                        .get(trip.id());
+
+        assertThat(options.spendLess()).isNotNull();
+        assertThat(options.spendLess().monthlyReduction()).isEqualTo(d("1500.00"));
+    }
+
+    @Test
+    void nearTotalSpendingCutStillWorksWithGoldAheadAndACostEnding() {
+        // Income 5,000, expenses 4,000, free 1,000. Daycare ending (-1,000/mo from month 1) drops
+        // Gold from 12,000 to 9,000 (gap 1,000) and raises free to 2,000/mo. Reaching 1,000 +
+        // 8,800 = 9,800 in 2 months needs 4,900/mo, a $2,900/mo cut from the 4,000 baseline.
+        PlanStep gold = fund(Rank.GOLD, "8000.00", "12000.00");
+        PlanStep trip = goal("Trip", null, "8800.00", TODAY.plusMonths(2));
+        WaterfallInputs in = PlanRoutes.with(free("1000.00"), change(1, "-1000.00"));
+        PlanLayout route = layout(section(Rank.GOLD, gold), gap(Rank.GOLD, trip));
+
+        UnreachableOptions options =
+                UnreachableOptions.of(inputs(route, in, List.of(), Flows.none()), Map.of())
+                        .get(trip.id());
+
+        assertThat(options.spendLess()).isNotNull();
+        assertThat(options.spendLess().monthlyReduction()).isEqualTo(d("2900.00"));
+    }
+
+    private static UnreachableOptions optionsWith(
+            PlanStep goal, String free, CostChange... changes) {
+        WaterfallInputs in = PlanRoutes.with(free(free), changes);
+        return UnreachableOptions.of(
+                        inputs(layout(gap(null, goal)), in, List.of(BAR), Flows.none()), Map.of())
+                .get(goal.id());
     }
 }

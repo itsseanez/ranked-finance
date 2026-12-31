@@ -16,7 +16,7 @@ const FIGURE = new RegExp(
     "(?:\\b[Ff]ewer than )?1 in [\\d,]+",
     // "all U.S. households": the group is everyone, not just households like yours.
     "\\b[Aa]ll(?= (?:U\\.S\\. )?households\\b)",
-    "-?\\$[\\d,]+(?:\\.\\d+)?(?:\\/(?:mo|qtr|yr))?",
+    "[+-]?\\$[\\d,]+(?:\\.\\d+)?(?:\\/(?:mo|qtr|yr))?",
     // A share, or a rate with its "APR" ("8% APR").
     "\\d+(?:\\.\\d+)?%(?: APR\\b)?",
     "\\d+(?:st|nd|rd|th)\\b",

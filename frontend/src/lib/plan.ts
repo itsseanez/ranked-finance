@@ -29,6 +29,8 @@ export type WorkMoreDate = components["schemas"]["WorkMoreDateView"];
 export type SpendingGuardView = components["schemas"]["SpendingGuardView"];
 export type CategoryAmountView = components["schemas"]["CategoryAmountView"];
 export type CategorySpendView = components["schemas"]["CategorySpendView"];
+export type AfterEventTargetView =
+  components["schemas"]["AfterEventTargetView"];
 export type GoalOptionsView = components["schemas"]["GoalOptionsView"];
 export type LaterDateOptionView = components["schemas"]["LaterDateOptionView"];
 export type SmallerGoalOptionView =

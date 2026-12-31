@@ -1,6 +1,7 @@
 package com.rankedfinance.plan;
 
 import static com.rankedfinance.plan.IncomeSourceBuilder.source;
+import static com.rankedfinance.plan.PlanRoutes.change;
 import static com.rankedfinance.plan.PlanRoutes.d;
 import static com.rankedfinance.plan.PlanRoutes.free;
 import static com.rankedfinance.plan.PlanRoutes.fund;
@@ -8,6 +9,7 @@ import static com.rankedfinance.plan.PlanRoutes.gap;
 import static com.rankedfinance.plan.PlanRoutes.goal;
 import static com.rankedfinance.plan.PlanRoutes.layout;
 import static com.rankedfinance.plan.PlanRoutes.metThrough;
+import static com.rankedfinance.plan.PlanRoutes.pureCostChange;
 import static com.rankedfinance.plan.PlanRoutes.section;
 import static com.rankedfinance.plan.PlanRoutes.unknownFree;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -162,5 +164,27 @@ class WorkMoreCalculatorTest {
                         section(Rank.GOLD, fund(Rank.GOLD, "0.00", "6000.00")));
 
         assertThat(workMore(List.of(BAR), layout, Rank.SILVER, free("1000.00"))).isEmpty();
+    }
+
+    @Test
+    void everyScenarioCountsTheEventAndSkipsOneWithNothingToSave() {
+        PlanStep rent = pureCostChange("Rent", TODAY, "500.00", false);
+        PlanStep gold = fund(Rank.GOLD, "0.00", "6000.00");
+        WaterfallInputs in = PlanRoutes.with(free("1000.00"), change(1, "500.00"));
+
+        WorkMore result =
+                workMore(
+                                List.of(BAR),
+                                layout(gap(null, rent), section(Rank.GOLD, gold)),
+                                Rank.SILVER,
+                                in)
+                        .orElseThrow();
+
+        // Gold asks for 7,500: 15 months at 500, 9 at 900, 6 at 1,300, 5 at 1,700.
+        assertThat(result.stepId()).isEqualTo(gold.id());
+        assertThat(result.baselineStep().projectedOn()).isEqualTo(TODAY.plusMonths(15));
+        assertThat(result.scenarios())
+                .extracting(s -> s.step().projectedOn())
+                .containsExactly(TODAY.plusMonths(9), TODAY.plusMonths(6), TODAY.plusMonths(5));
     }
 }

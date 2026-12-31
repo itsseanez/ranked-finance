@@ -12,7 +12,8 @@ import java.util.Map;
 /**
  * The two things extra money is measured against: Step 1 of the route and the next rank. Pure.
  *
- * @param step the first unfinished step; null when the route is finished
+ * @param step the first unfinished step that has something to finish, so never a life event with
+ *     nothing to save for; null when the route is finished
  * @param rank the rank Step 1 works toward, or the lowest one not met today; null when all are met
  */
 record PlanTargets(PlanStep step, Rank rank) {
@@ -21,7 +22,7 @@ record PlanTargets(PlanStep step, Rank rank) {
         PlanStep step =
                 layout.route().stream()
                         .flatMap(section -> steps(section).stream())
-                        .filter(s -> !s.done())
+                        .filter(s -> !s.done() && !s.isPureCostChange())
                         .findFirst()
                         .orElse(null);
         if (step != null && step.rank() != null && unmet(step.rank(), todayOutcomes)) {

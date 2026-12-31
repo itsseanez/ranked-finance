@@ -1,5 +1,6 @@
 package com.rankedfinance.plan;
 
+import com.rankedfinance.plan.LifeEvents.CostChange;
 import com.rankedfinance.plan.PlanWaterfall.WaterfallInputs;
 import com.rankedfinance.plan.SteadyPay.ShiftPay;
 import com.rankedfinance.plan.WaterfallResult.StepDate;
@@ -114,7 +115,7 @@ public record UnreachableOptions(
     /**
      * The unfinished goals that miss their date at today's pace, or never finish. Empty while the
      * plan first asks to spend less than comes in (its goals wait, they aren't late), and when what
-     * is free for the plan is unknown.
+     * is free for the plan is unknown. A life event with nothing to save for is never late.
      */
     static List<PlanStep> unreachable(Inputs in) {
         if (in.layout().cashFlowBlocked() || in.waterfall().free().isEmpty()) {
@@ -122,7 +123,7 @@ public record UnreachableOptions(
         }
         return in.layout().route().stream()
                 .flatMap(section -> PlanTargets.steps(section).stream())
-                .filter(step -> step.goal() != null && !step.done())
+                .filter(step -> step.goal() != null && !step.done() && !step.isPureCostChange())
                 .filter(
                         step ->
                                 !in.dates()
@@ -201,25 +202,30 @@ public record UnreachableOptions(
     }
 
     /**
-     * Searches for the smallest cut in whole dollars, up to everything spent. The upper bound is
-     * always a cut that was tried and works, so the answer does too, even where a bigger cut isn't
-     * sooner (it can start the next debt's interest a month early).
+     * Searches for the smallest cut in whole dollars, up to everything spent, with the most that
+     * life events add to it before the goal's date. The upper bound is always a cut that was tried
+     * and works, so the answer does too, even where a bigger cut isn't sooner (it can start the
+     * next debt's interest a month early).
      */
     private static SpendLess spendLess(
             PlanStep step, int months, Inputs in, Map<String, String> categoryNames) {
         FreeMoney free = in.waterfall().free().orElseThrow();
         int works =
                 free.expenses()
+                        .add(mostAdded(in.waterfall().costChanges(), months))
                         .setScale(0, RoundingMode.FLOOR)
                         .min(BigDecimal.valueOf(Integer.MAX_VALUE))
                         .intValueExact();
-        if (works < 1 || finish(step, months, in, free.spendingLess(dollars(works))).isEmpty()) {
+        if (works < 1
+                || finish(step, months, in, in.waterfall().withSpendingCut(dollars(works)))
+                        .isEmpty()) {
             return null;
         }
         int tooSmall = 0;
         while (works - tooSmall > 1) {
             int cut = tooSmall + (works - tooSmall) / 2;
-            if (finish(step, months, in, free.spendingLess(dollars(cut))).isPresent()) {
+            if (finish(step, months, in, in.waterfall().withSpendingCut(dollars(cut)))
+                    .isPresent()) {
                 works = cut;
             } else {
                 tooSmall = cut;
@@ -227,6 +233,15 @@ public record UnreachableOptions(
         }
         return new SpendLess(
                 dollars(works), step.goal().targetDate(), categories(in.flows(), categoryNames));
+    }
+
+    /** The most the changes add to a month's spending in months 1 to {@code months}, at least 0. */
+    private static BigDecimal mostAdded(List<CostChange> changes, int months) {
+        return changes.stream()
+                .map(CostChange::startMonth)
+                .filter(month -> month <= months)
+                .map(month -> LifeEvents.deltaIn(changes, month))
+                .reduce(BigDecimal.ZERO, BigDecimal::max);
     }
 
     /** The biggest categories people can change, or the biggest of all when there are none. */
@@ -277,8 +292,13 @@ public record UnreachableOptions(
 
     /** The month the goal finishes in with {@code free}; empty when that is past its date. */
     private static OptionalInt finish(PlanStep step, int months, Inputs in, FreeMoney free) {
-        return PlanWaterfall.finishMonth(
-                in.layout(), in.waterfall().withFree(free), step.id(), months);
+        return finish(step, months, in, in.waterfall().withFree(free));
+    }
+
+    /** The month the goal finishes in with {@code waterfall}; empty when that is past its date. */
+    private static OptionalInt finish(
+            PlanStep step, int months, Inputs in, WaterfallInputs waterfall) {
+        return PlanWaterfall.finishMonth(in.layout(), waterfall, step.id(), months);
     }
 
     private static BigDecimal dollars(int amount) {

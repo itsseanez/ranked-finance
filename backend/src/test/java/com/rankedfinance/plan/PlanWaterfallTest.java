@@ -1,7 +1,12 @@
 package com.rankedfinance.plan;
 
+import static com.rankedfinance.plan.PlanRoutes.change;
+import static org.assertj.core.api.Assertions.as;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
+import static org.assertj.core.api.InstanceOfAssertFactories.BIG_DECIMAL;
 
+import com.rankedfinance.plan.LifeEvents.CostChange;
 import com.rankedfinance.plan.PlanSection.GoalGap;
 import com.rankedfinance.plan.PlanSection.RankSection;
 import com.rankedfinance.plan.PlanWaterfall.WaterfallInputs;
@@ -656,5 +661,282 @@ class PlanWaterfallTest {
             assertThat(PlanWaterfall.finishMonth(CARD_FUND_TRIP, free(free), "trip", month - 1))
                     .isEmpty();
         }
+    }
+
+    // --- life events ---
+
+    /** 5,000.00 comes in, {@code free} is left, and nothing grows. */
+    private static WaterfallInputs flat(String free, CostChange... changes) {
+        return PlanRoutes.with(PlanRoutes.invested(free, "0.00", "0"), changes);
+    }
+
+    private static Integer months(PlanStep step, Rank metThrough, WaterfallInputs in) {
+        PlanSection section = step.rank() == null ? gap(null, step) : section(step.rank(), step);
+        return run(layout(section), metThrough(metThrough), in).steps().get(step.id()).months();
+    }
+
+    @Test
+    void aCostChangeCountsFromItsMonthOn() {
+        PlanStep trip = goal("trip", "4000.00");
+
+        assertThat(months(trip, Rank.IRON, flat("1000.00"))).isEqualTo(4);
+        // 2,000 by month 2, then 400 a month: five more.
+        assertThat(months(trip, Rank.IRON, flat("1000.00", change(3, "600.00")))).isEqualTo(7);
+        assertThat(months(trip, Rank.IRON, flat("1000.00", change(1, "600.00")))).isEqualTo(10);
+        // A change after the goal finishes moves nothing.
+        assertThat(months(trip, Rank.IRON, flat("1000.00", change(5, "600.00")))).isEqualTo(4);
+        // 1,000, then 1,500 with less to spend: 4,000 in month 3.
+        assertThat(months(trip, Rank.IRON, flat("1000.00", change(2, "-500.00")))).isEqualTo(3);
+        // They add up: 1,000 + 400 + 400, then 900 a month.
+        assertThat(
+                        months(
+                                trip,
+                                Rank.IRON,
+                                flat("1000.00", change(2, "600.00"), change(4, "-500.00"))))
+                .isEqualTo(6);
+    }
+
+    @Test
+    void aCostThatEndsCanStartAPlanSpendingMoreThanComesIn() {
+        PlanStep trip = goal("trip", "1000.00");
+
+        // 200 short for three months, then 500 free.
+        assertThat(months(trip, Rank.IRON, flat("-200.00", change(4, "-700.00")))).isEqualTo(5);
+        // Not enough to end the shortfall, or a cost that only grows: still no pace.
+        for (CostChange change : List.of(change(4, "-100.00"), change(4, "700.00"))) {
+            var result = run(layout(gap(null, trip)), metThrough(Rank.IRON), flat("-200", change));
+            assertThat(result.steps().get(trip.id()).outcome())
+                    .isEqualTo(ProjectionOutcome.NO_PACE);
+        }
+    }
+
+    @Test
+    void aCostThatPassesIncomeStopsThePlanFromThen() {
+        PlanStep trip = goal(UUID.randomUUID().toString(), "1500.00");
+        PlanLayout layout = layout(gap(null, trip));
+        WaterfallInputs in = flat("500.00", change(3, "800.00"));
+
+        assertThat(run(layout, metThrough(Rank.IRON), in).steps().get(trip.id()).outcome())
+                .isEqualTo(ProjectionOutcome.NO_PACE);
+        assertThat(PlanWaterfall.goalAmountByMonth(layout, in, trip.id(), 12))
+                .isEqualTo(d("1000.00"));
+    }
+
+    @Test
+    void investmentsWaitWhileMoreGoesOutThanComesIn() {
+        // 700 less a month takes 8,400 off a year of spending: 10,400 becomes 2,000. From month 4,
+        // 500 free and 100 of contributions: 600, 1,200, 1,800, 2,400. Contributions counted from
+        // month 1 would make it month 6.
+        PlanStep diamond = livable(Rank.DIAMOND, "0.00", "10400.00");
+        WaterfallInputs base = flat("-200.00");
+        WaterfallInputs in =
+                PlanRoutes.with(
+                        new WaterfallInputs(
+                                base.free(),
+                                BigDecimal.ZERO,
+                                BigDecimal.ZERO,
+                                d("100.00"),
+                                BigDecimal.ZERO),
+                        change(4, "-700.00"));
+
+        assertThat(months(diamond, Rank.PLATINUM, in)).isEqualTo(7);
+    }
+
+    @Test
+    void goldAsksForThreeMonthsOfTheNewSpending() {
+        PlanStep gold = fund(Rank.GOLD, "0.00", "3000.00");
+        // 2,000, then the target is 4,500 at 500 a month.
+        assertThat(months(gold, Rank.SILVER, flat("1000.00", change(3, "500.00")))).isEqualTo(7);
+        // Finished before the change: done then.
+        assertThat(months(gold, Rank.SILVER, flat("1000.00", change(4, "500.00")))).isEqualTo(3);
+
+        PlanStep more = fund(Rank.GOLD, "0.00", "12000.00");
+        // 1,000, then the target is 9,000 at 2,000 a month.
+        assertThat(months(more, Rank.SILVER, flat("1000.00", change(2, "-1000.00")))).isEqualTo(5);
+        // A fund already past the lower target needs no money: done in that month.
+        PlanStep nearly = fund(Rank.GOLD, "9500.00", "12000.00");
+        assertThat(months(nearly, Rank.SILVER, flat("1000.00", change(2, "-1000.00"))))
+                .isEqualTo(2);
+    }
+
+    @Test
+    void bronzeAsksForTheSameAmountWhateverIsSpent() {
+        PlanStep bronze = fund(Rank.BRONZE, "0.00", "1000.00");
+
+        assertThat(months(bronze, Rank.IRON, flat("1000.00", change(1, "500.00")))).isEqualTo(2);
+    }
+
+    @Test
+    void coveringALoanMovesWithGold() {
+        PlanStep cover = PlanRoutes.cover(Rank.PLATINUM, "car", "12000.00", "14000.00");
+
+        assertThat(months(cover, Rank.GOLD, flat("1000.00"))).isEqualTo(2);
+        // 16 a month less free, 48 more to reach.
+        assertThat(months(cover, Rank.GOLD, flat("1000.00", change(1, "16.00")))).isEqualTo(3);
+    }
+
+    @Test
+    void aCostNeverDropsBelowNothing() {
+        // 4,000.00 is spent, so at most that can go: Gold's 12,000 becomes 0, and a 2,000 loan
+        // still needs its 2,000 of cover. Taking off 9,000 would leave nothing to cover.
+        PlanStep gold = fund(Rank.GOLD, "0.00", "12000.00");
+        PlanStep cover = PlanRoutes.cover(Rank.PLATINUM, "car", "0.00", "14000.00");
+        PlanStep trip = goal("trip", "8000.00");
+        WaterfallInputs in = flat("1000.00", change(1, "-9000.00"));
+
+        var result =
+                run(
+                        layout(
+                                section(Rank.GOLD, gold),
+                                section(Rank.PLATINUM, cover),
+                                gap(Rank.PLATINUM, trip)),
+                        metThrough(Rank.SILVER),
+                        in);
+
+        assertThat(result.steps().get(gold.id()).months()).isEqualTo(1);
+        assertThat(PlanWaterfall.finishTimes(layout(section(Rank.PLATINUM, cover)), in, d("0")))
+                .extractingByKey(cover.id(), as(BIG_DECIMAL))
+                .isEqualByComparingTo("0.4");
+        // 5,000 a month at most, never more than comes in: 10,000 in two months.
+        assertThat(result.steps().get(trip.id()).months()).isEqualTo(2);
+    }
+
+    @Test
+    void diamondToLegendAskForTheirYearsOfTheNewSpending() {
+        // A year of 100 more is 1,200, and there is 900 a month: 13,200 in 15 months.
+        assertThat(
+                        months(
+                                livable(Rank.DIAMOND, "0.00", "12000.00"),
+                                Rank.PLATINUM,
+                                flat("1000.00", change(1, "100.00"))))
+                .isEqualTo(15);
+        // 25 years of 10 more is 3,000: 15,000 at 990 a month.
+        assertThat(
+                        months(
+                                livable(Rank.LEGEND, "0.00", "12000.00"),
+                                Rank.GRANDMASTER,
+                                flat("1000.00", change(1, "10.00"))))
+                .isEqualTo(16);
+    }
+
+    @Test
+    void theTargetsMoveByTheStoredRules() {
+        WaterfallInputs base = flat("1000.00");
+        WaterfallInputs in =
+                new WaterfallInputs(
+                        base.free(),
+                        base.growingAssets(),
+                        base.otherLivable(),
+                        base.monthlyContributions(),
+                        base.annualGrowth(),
+                        List.of(change(1, "100.00")),
+                        6,
+                        Map.of(Rank.DIAMOND, 2));
+
+        // 3,000 + 600 at 900, and 12,000 + 2,400 at 900.
+        assertThat(months(fund(Rank.GOLD, "0.00", "3000.00"), Rank.SILVER, in)).isEqualTo(4);
+        assertThat(months(livable(Rank.DIAMOND, "0.00", "12000.00"), Rank.PLATINUM, in))
+                .isEqualTo(16);
+        // The same rules after changing what is free: 7,200 more spending is 2 years of 300.
+        assertThat(
+                        months(
+                                livable(Rank.DIAMOND, "0.00", "12000.00"),
+                                Rank.PLATINUM,
+                                in.withFree(in.free().get().earningMore(d("540.00")))))
+                .isEqualTo(10);
+    }
+
+    @Test
+    void anEventWithNothingToSaveNeverHoldsTheRouteUp() {
+        PlanStep daycare = PlanRoutes.pureCostChange("Daycare", TODAY.plusMonths(2), "-10", false);
+        PlanStep old = PlanRoutes.pureCostChange("Old", TODAY.minusYears(1), "10", true);
+        PlanStep trip = goal("trip", "1000.00");
+        PlanLayout layout = layout(gap(null, daycare, old, trip));
+
+        var result = run(layout, metThrough(Rank.IRON), flat("1000.00"));
+
+        assertThat(result.steps().get(daycare.id()))
+                .isEqualTo(new StepDate(ProjectionOutcome.UNKNOWN, null));
+        assertThat(result.steps().get(old.id()))
+                .isEqualTo(new StepDate(ProjectionOutcome.REACHED, null));
+        assertThat(result.steps().get(trip.id()).months()).isEqualTo(1);
+        assertThat(PlanWaterfall.finishTimes(layout, flat("1000.00"), BigDecimal.ZERO))
+                .containsOnlyKeys(trip.id());
+    }
+
+    @Test
+    void anEventAfterAStuckStepIsNotAtNoPace() {
+        PlanStep trip = goal("trip", "1000.00");
+        PlanStep daycare = PlanRoutes.pureCostChange("Daycare", TODAY.plusMonths(2), "10", false);
+
+        var result = run(layout(gap(null, trip, daycare)), metThrough(Rank.IRON), flat("0.00"));
+
+        assertThat(result.steps().get(trip.id()).outcome()).isEqualTo(ProjectionOutcome.NO_PACE);
+        assertThat(result.steps().get(daycare.id()).outcome()).isEqualTo(ProjectionOutcome.UNKNOWN);
+    }
+
+    @Test
+    void finishTimesCountPartOfTheMonthsOwnMoney() {
+        PlanStep trip = goal("trip", "1250.00");
+        // 1,000, then 250 of the 500 month 2 has.
+        assertThat(
+                        PlanWaterfall.finishTimes(
+                                        layout(gap(null, trip)),
+                                        flat("1000.00", change(2, "500.00")),
+                                        BigDecimal.ZERO)
+                                .get(trip.id()))
+                .isEqualByComparingTo("1.5");
+
+        // 100 more a month makes 2,400 into 3,600: 1,000, 1,900, 2,800, then 800 of 900.
+        PlanStep diamond = livable(Rank.DIAMOND, "0.00", "2400.00");
+        assertThat(
+                        PlanWaterfall.finishTimes(
+                                        layout(section(Rank.DIAMOND, diamond)),
+                                        flat("1000.00", change(2, "100.00")),
+                                        BigDecimal.ZERO)
+                                .get(diamond.id()))
+                .isCloseTo(d("3.8889"), within(d("0.0001")));
+
+        // The trip takes 250 of month 2's 500, so the card gains half a month of its 1%.
+        PlanStep card = debt(Rank.SILVER, "card", "245.00", "24");
+        assertThat(
+                        PlanWaterfall.finishTimes(
+                                        layout(gap(null, trip), section(Rank.SILVER, card)),
+                                        flat("1000.00", change(2, "500.00")),
+                                        BigDecimal.ZERO)
+                                .get(card.id()))
+                .isCloseTo(d("1.9949"), within(d("0.0001")));
+    }
+
+    @Test
+    void aGoalIsDatedWithTheEventsAfterItToo() {
+        // The change belongs to an event further down the route.
+        PlanStep trip = goal("trip", "4000.00");
+        PlanStep move = goal("move", "3000.00");
+        PlanLayout layout = layout(gap(null, trip, move));
+        WaterfallInputs in = flat("1000.00", change(3, "600.00"));
+
+        assertThat(run(layout, metThrough(Rank.IRON), in).steps().get("trip").months())
+                .isEqualTo(7);
+        assertThat(PlanWaterfall.finishMonth(layout, in, "trip", 7)).isEqualTo(OptionalInt.of(7));
+        assertThat(PlanWaterfall.finishMonth(layout, in, "trip", 6)).isEmpty();
+        assertThat(PlanWaterfall.goalAmountByMonth(layout, in, "trip", 4)).isEqualTo("2800.00");
+    }
+
+    // Ranks read real numbers only: a planned cost never takes back what is done today.
+    @Test
+    void aStepDoneTodayStaysDoneWhateverIsComing() {
+        PlanStep gold = fund(Rank.GOLD, "9000.00", "9000.00");
+        PlanStep trip = goal("trip", "1000.00");
+
+        var result =
+                run(
+                        layout(section(Rank.GOLD, gold), gap(Rank.GOLD, trip)),
+                        metThrough(Rank.GOLD),
+                        flat("1000.00", change(1, "500.00")));
+
+        assertThat(result.steps().get(gold.id()).outcome()).isEqualTo(ProjectionOutcome.REACHED);
+        assertThat(result.ranks().get(Rank.GOLD).outcome()).isEqualTo(ProjectionOutcome.REACHED);
+        assertThat(result.steps().get("trip").months()).isEqualTo(2);
     }
 }

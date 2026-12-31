@@ -14,6 +14,7 @@ import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.categories.CategoryRepository;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
+import com.rankedfinance.ranks.ProjectionOutcome;
 import com.rankedfinance.ranks.Rank;
 import com.rankedfinance.ranks.RankRepository;
 import com.rankedfinance.ranks.RankService;
@@ -731,5 +732,171 @@ class PlanServiceTest {
         assertThat(step(response, bike.toString()).options()).isNull();
         assertThat(step(response, "gold:save_emergency_fund").options()).isNull();
         assertThat(step(response, "gold:save_emergency_fund").spendingGuard()).isNull();
+    }
+
+    // --- life events ---
+
+    private UUID event(String name, String amount, LocalDate date, String change, Rank afterRank) {
+        return plan.insertGoal(
+                household,
+                new PlanGoal.Details(
+                        name,
+                        new BigDecimal(amount),
+                        date,
+                        null,
+                        LifeEventPreset.CUSTOM,
+                        new BigDecimal(change),
+                        null),
+                afterRank);
+    }
+
+    @Test
+    void anUpcomingCostMovesTheDatesAndGivesGoldASecondTarget() {
+        silverPerson(3);
+        LocalDate moving = today().plusMonths(2);
+        UUID move = event("Move out", "1000.00", moving, "400.00", Rank.LEGEND);
+
+        PlanResponse response = service.plan(household);
+
+        // 1,500.00 and two months of 1,000.00, then 600.00 a month to 3 x 2,400.00: month 9.
+        PlanStepView gold = step(response, "gold:save_emergency_fund");
+        assertThat(gold.projectedOn()).isEqualTo(today().plusMonths(9));
+        assertThat(gold.target()).isEqualTo("6000.00");
+        assertThat(gold.percent()).isEqualTo(25);
+        assertThat(gold.afterEvent())
+                .isEqualTo(new AfterEventTargetView("7200.00", "Move out", moving, 1));
+        assertThat(gold.costChangeState()).isNull();
+        assertThat(gold.monthlyCostChange()).isNull();
+        PlanStepView view = step(response, move.toString());
+        assertThat(view.eventPreset()).isEqualTo("custom");
+        assertThat(view.monthlyCostChange()).isEqualTo("400.00");
+        assertThat(view.costChangeState()).isEqualTo("upcoming");
+        assertThat(view.costChangeRetiredOn()).isNull();
+        // The clock says November 27, so the move is on January 27.
+        assertThat(view.costChangeAutoRetiresOn()).isEqualTo(LocalDate.of(2027, 4, 1));
+        assertThat(view.afterEvent()).isNull();
+        // What is free now is still what is free now.
+        assertThat(response.freePerMonth()).isEqualTo("1000.00");
+        assertThat(
+                        service.dates(household, rankService.today(household))
+                                .orElseThrow()
+                                .get(Rank.GOLD)
+                                .projectedOn())
+                .isEqualTo(gold.projectedOn());
+    }
+
+    @Test
+    void anEventWithNothingToSaveTakesNoStepNumber() {
+        silverPerson(3);
+        UUID daycare = event("Daycare", "0.00", today().plusMonths(1), "-500.00", Rank.SILVER);
+
+        PlanResponse response = service.plan(household);
+
+        PlanStepView view = step(response, daycare.toString());
+        assertThat(view.number()).isZero();
+        assertThat(view.status()).isEqualTo("later");
+        assertThat(view.projection()).isEqualTo("unknown");
+        assertThat(view.projectedOn()).isNull();
+        assertThat(view.reachable()).isTrue();
+        assertThat(view.current()).isNull();
+        assertThat(view.target()).isEqualTo("0.00");
+        assertThat(view.percent()).isNull();
+        assertThat(view.options()).isNull();
+        assertThat(view.monthlyCostChange()).isEqualTo("-500.00");
+        PlanStepView gold = step(response, "gold:save_emergency_fund");
+        assertThat(gold.number()).isEqualTo(1);
+        assertThat(gold.status()).isEqualTo("now");
+        assertThat(gold.afterEvent().target()).isEqualTo("4500.00");
+        // 2,500.00, then 1,500.00 a month to 4,500.00.
+        assertThat(gold.projectedOn()).isEqualTo(today().plusMonths(3));
+    }
+
+    @Test
+    void aRetiredEventIsDoneAndCountsNoMore() {
+        silverPerson(3);
+        LocalDate gold = step(service.plan(household), "gold:save_emergency_fund").projectedOn();
+        UUID old = event("Rent", "0.00", LocalDate.of(2026, 8, 31), "900.00", Rank.SILVER);
+
+        PlanResponse response = service.plan(household);
+
+        PlanStepView view = step(response, old.toString());
+        assertThat(view.number()).isZero();
+        assertThat(view.status()).isEqualTo("done");
+        assertThat(view.projection()).isEqualTo("reached");
+        assertThat(view.costChangeState()).isEqualTo("retired");
+        assertThat(view.costChangeRetiredOn()).isNull();
+        assertThat(view.costChangeAutoRetiresOn()).isEqualTo(LocalDate.of(2026, 11, 1));
+        assertThat(step(response, "gold:save_emergency_fund").projectedOn()).isEqualTo(gold);
+        assertThat(step(response, "gold:save_emergency_fund").afterEvent()).isNull();
+    }
+
+    @Test
+    void anEventWithNothingToSaveDoesntWaitForSpendingLess() {
+        overspendingPerson();
+        UUID daycare = event("Daycare", "0.00", today().plusMonths(1), "-500.00", null);
+
+        List<PlanStepView> steps = routeSteps(service.plan(household));
+
+        assertThat(steps.get(0).status()).isEqualTo("now");
+        PlanStepView view = steps.get(1);
+        assertThat(view.id()).isEqualTo(daycare.toString());
+        assertThat(view.number()).isZero();
+        assertThat(view.status()).isEqualTo("later");
+        assertThat(view.projection()).isEqualTo("unknown");
+        assertThat(steps.get(2).number()).isEqualTo(2);
+        assertThat(steps.get(2).status()).isEqualTo("waiting");
+    }
+
+    // The held rank reads real numbers only (docs/design.md, "Life events").
+    @Test
+    void anEventNeverChangesARankAndGoldStaysReached() {
+        silverPerson(3);
+        UUID more = account("More", AccountKind.CASH, "5000.00");
+        jdbc.sql("update accounts set emergency_fund = true where id = :id")
+                .param("id", more)
+                .update();
+        ranks.saveState(household, Optional.of(Rank.GOLD), today().minusDays(30));
+        var before = rankService.today(household);
+
+        event("Rent", "0.00", today(), "1000.00", null);
+
+        var after = rankService.today(household);
+        assertThat(after.held()).contains(Rank.GOLD).isEqualTo(before.held());
+        assertThat(after.result()).isEqualTo(before.result());
+        assertThat(after.facts()).isEqualTo(before.facts());
+        // 6,500.00 is saved: enough today, and not for 3 x 3,000.00.
+        PlanResponse response = service.plan(household);
+        assertThat(response.reached()).contains("gold");
+        PlanStepView gold =
+                response.reachedSteps().stream()
+                        .filter(s -> s.id().equals("gold:save_emergency_fund"))
+                        .findFirst()
+                        .orElseThrow();
+        assertThat(gold.status()).isEqualTo("done");
+        assertThat(gold.projection()).isEqualTo("reached");
+        assertThat(gold.afterEvent())
+                .isEqualTo(new AfterEventTargetView("9000.00", "Rent", today(), 1));
+        assertThat(service.dates(household, after).orElseThrow().get(Rank.GOLD).outcome())
+                .isEqualTo(ProjectionOutcome.REACHED);
+    }
+
+    @Test
+    void theYearsOfSpendingComeFromTheRules() {
+        silverPerson(3);
+        LocalDate before = step(service.plan(household), "legend:reach_livable").projectedOn();
+        event("Gym", "0.00", today(), "-100.00", null);
+        event("Rent", "0.00", today(), "100.00", null);
+
+        // The two cancel out: nothing moves, and Gold has no second target.
+        PlanResponse even = service.plan(household);
+        assertThat(step(even, "legend:reach_livable").projectedOn()).isEqualTo(before);
+        assertThat(step(even, "gold:save_emergency_fund").afterEvent()).isNull();
+
+        // 1,000.00 less a month makes Gold 3,000.00 and Legend's 25 years 300,000.00. Worked apart
+        // from the code: 2,000.00 a month fills the fund in month 1, the rest compounds at
+        // 1.07^(1/12) - 1, and with 3,500.00 of cash the target is first met at month 109.
+        event("Loan ends", "0.00", today(), "-1000.00", null);
+        assertThat(step(service.plan(household), "legend:reach_livable").projectedOn())
+                .isEqualTo(today().plusMonths(109));
     }
 }

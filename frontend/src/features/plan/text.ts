@@ -1,3 +1,4 @@
+import { isCostChangeOnly, lifeEventText } from "@/features/plan/life-events";
 import { formatMoney } from "@/lib/money";
 import type { PlanStep, PlanView } from "@/lib/plan";
 import {
@@ -67,6 +68,7 @@ function facts(step: PlanStep, currency: string): string[] {
     case "reach_livable":
       return step.current ? [`${money(step.current)} today`] : [];
     case "goal": {
+      if (isCostChangeOnly(step)) return [lifeEventText.card.costOnly];
       const target = step.target ? money(step.target) : null;
       if (step.current && target) {
         const where = step.accountName ? ` in ${step.accountName}` : "";
@@ -98,7 +100,21 @@ const statuses: Record<string, string> = {
   not_started: "Not started",
   done: "Done",
   waiting: "Waiting",
+  // Where a cost change with nothing to save for stands, in place of the server's "later".
+  upcoming: "Upcoming",
+  active: "Estimate active",
 };
+
+/** The status to show: a cost change with nothing to save for goes by its date until it's done. */
+function statusKey(step: PlanStep): string {
+  return (
+    (isCostChangeOnly(step) && step.status !== "done"
+      ? step.costChangeState
+      : null) ??
+    step.status ??
+    ""
+  );
+}
 
 /** The status word, with the percent for the step you're on: "Now · 82%". */
 function status(step: PlanStep): string {
@@ -110,7 +126,7 @@ function status(step: PlanStep): string {
 
 /** The status word alone, for pills sitting beside a progress bar. */
 function statusWord(step: PlanStep): string {
-  return statuses[step.status ?? ""] ?? "";
+  return statuses[statusKey(step)] ?? "";
 }
 
 const noPace = "Not at your current pace";
@@ -305,6 +321,7 @@ export const text = {
     title,
     detail,
     status,
+    statusKey,
     statusWord,
     date,
     recoveryTag,

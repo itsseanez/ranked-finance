@@ -380,4 +380,230 @@ class PlanControllerTest {
                                 .value("2000.00"))
                 .andExpect(jsonPath(options + ".extraShifts").value((Object) null));
     }
+
+    // --- life events ---
+
+    private ResultActions create(String json) throws Exception {
+        return send(post("/api/v1/plan/goals"), json);
+    }
+
+    /** Creates "Move" on June 1, 2027 with these other fields. */
+    private ResultActions createEvent(String fields) throws Exception {
+        return create("{\"name\":\"Move\",\"targetDate\":\"2027-06-01\"," + fields + "}");
+    }
+
+    private ResultActions update(UUID id, String json) throws Exception {
+        return send(patch("/api/v1/plan/goals/" + id), json);
+    }
+
+    private static void refuses(ResultActions result, String field) throws Exception {
+        result.andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value(field));
+    }
+
+    private PlanGoal stored() {
+        return plan.goals(household).getFirst();
+    }
+
+    private UUID event(String amount, String date, String change, String retiredOn) {
+        return plan.insertGoal(
+                household,
+                new PlanGoal.Details(
+                        "Move out",
+                        new BigDecimal(amount),
+                        LocalDate.parse(date),
+                        null,
+                        LifeEventPreset.MOVE_OUT,
+                        new BigDecimal(change),
+                        retiredOn == null ? null : LocalDate.parse(retiredOn)),
+                null);
+    }
+
+    @Test
+    void createAnEventAndReadItsPlan() throws Exception {
+        create(
+                        """
+                        {"name":"Move out","targetAmount":"4000","targetDate":"2027-06-01",\
+                        "eventPreset":"move_out","monthlyCostChange":"1200.5"}
+                        """)
+                .andExpect(status().isCreated());
+        create(
+                        """
+                        {"name":"Daycare ends","targetAmount":"0","targetDate":"2026-11-27",\
+                        "monthlyCostChange":"-900"}
+                        """)
+                .andExpect(status().isCreated());
+
+        // Nothing is reached and both come before every rank, so they lead the route.
+        String move = "$.route[0].steps[0]";
+        String daycare = "$.route[0].steps[1]";
+        mvc.perform(get("/api/v1/plan").with(asAdmin(ownerId, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(move + ".eventPreset").value("move_out"))
+                .andExpect(jsonPath(move + ".monthlyCostChange").value("1200.50"))
+                .andExpect(jsonPath(move + ".costChangeState").value("upcoming"))
+                .andExpect(jsonPath(move + ".costChangeRetiredOn").value((Object) null))
+                .andExpect(jsonPath(move + ".costChangeAutoRetiresOn").value("2027-09-01"))
+                .andExpect(jsonPath(move + ".number").value(1))
+                .andExpect(jsonPath(daycare + ".eventPreset").value((Object) null))
+                .andExpect(jsonPath(daycare + ".monthlyCostChange").value("-900.00"))
+                .andExpect(jsonPath(daycare + ".costChangeState").value("active"))
+                .andExpect(jsonPath(daycare + ".target").value("0.00"))
+                .andExpect(jsonPath(daycare + ".number").value(0))
+                .andExpect(jsonPath("$.route[1].steps[0].number").value(2))
+                .andExpect(jsonPath("$.route[1].steps[0].monthlyCostChange").value((Object) null))
+                .andExpect(jsonPath("$.route[1].steps[0].afterEvent").value((Object) null));
+    }
+
+    @Test
+    void createChecksAnEventsAmounts() throws Exception {
+        refuses(createEvent("\"targetAmount\":\"-1\""), "targetAmount");
+        refuses(createEvent("\"targetAmount\":\"1.234\""), "targetAmount");
+        refuses(createEvent("\"monthlyCostChange\":\"5\""), "targetAmount");
+        refuses(
+                createEvent("\"targetAmount\":\"0\",\"monthlyCostChange\":\"0.00\""),
+                "targetAmount");
+        for (String change :
+                List.of("", "abc", "1.234", "-1.234", "1e12", "-1e12", "1e999999999")) {
+            refuses(
+                    createEvent("\"targetAmount\":\"5\",\"monthlyCostChange\":\"" + change + "\""),
+                    "monthlyCostChange");
+        }
+        assertThat(plan.goals(household)).isEmpty();
+
+        // The biggest that fits, and a zero written the long way.
+        createEvent(
+                        "\"targetAmount\":\"0e-999999999\","
+                                + "\"monthlyCostChange\":\"-999999999999.99\"")
+                .andExpect(status().isCreated());
+        assertThat(stored().targetAmount()).isEqualTo("0.00");
+        assertThat(stored().monthlyCostChange()).isEqualTo("-999999999999.99");
+    }
+
+    @Test
+    void createChecksAnEventsOtherFields() throws Exception {
+        UUID savings = account("Savings", AccountKind.CASH, null);
+        for (String preset : List.of("", "MOVE_OUT", "moving")) {
+            refuses(
+                    createEvent("\"targetAmount\":\"5\",\"eventPreset\":\"" + preset + "\""),
+                    "eventPreset");
+        }
+        refuses(
+                create("{\"name\":\"M\",\"targetAmount\":\"5\",\"monthlyCostChange\":\"5\"}"),
+                "targetDate");
+        refuses(
+                createEvent(
+                        "\"targetAmount\":\"0\",\"monthlyCostChange\":\"5\",\"accountId\":\""
+                                + savings
+                                + "\""),
+                "accountId");
+        assertThat(plan.goals(household)).isEmpty();
+    }
+
+    @Test
+    void anUpdateLeavesAloneWhatItDoesntName() throws Exception {
+        UUID id = event("4000.00", "2026-10-15", "1200.00", "2026-11-01");
+
+        update(id, "{\"name\":\"New place\"}").andExpect(status().isNoContent());
+
+        assertThat(stored().name()).isEqualTo("New place");
+        assertThat(stored().eventPreset()).isEqualTo(LifeEventPreset.MOVE_OUT);
+        assertThat(stored().monthlyCostChange()).isEqualTo("1200.00");
+        assertThat(stored().costChangeRetiredOn()).isEqualTo(LocalDate.of(2026, 11, 1));
+
+        update(id, "{\"eventPreset\":\"new_job\",\"monthlyCostChange\":\"-50\"}")
+                .andExpect(status().isNoContent());
+        assertThat(stored().eventPreset()).isEqualTo(LifeEventPreset.NEW_JOB);
+        assertThat(stored().monthlyCostChange()).isEqualTo("-50.00");
+
+        update(id, "{\"clearEventPreset\":true}").andExpect(status().isNoContent());
+        assertThat(stored().eventPreset()).isNull();
+        refuses(update(id, "{\"eventPreset\":\"nope\"}"), "eventPreset");
+    }
+
+    @Test
+    void anUpdateChecksWhatTheEventBecomes() throws Exception {
+        UUID id = event("0.00", "2027-06-01", "1200.00", null);
+
+        refuses(update(id, "{\"monthlyCostChange\":\"0\"}"), "targetAmount");
+        refuses(update(id, "{\"clearTargetDate\":true}"), "targetDate");
+        assertThat(stored().monthlyCostChange()).isEqualTo("1200.00");
+
+        // With something to save, neither the change nor the date is needed.
+        update(
+                        id,
+                        """
+                        {"targetAmount":"5","monthlyCostChange":"0","clearTargetDate":true}
+                        """)
+                .andExpect(status().isNoContent());
+        assertThat(stored().hasCostChange()).isFalse();
+        assertThat(stored().targetDate()).isNull();
+    }
+
+    @Test
+    void anEventWithNothingLeftToSaveLetsGoOfItsAccount() throws Exception {
+        UUID savings = account("Savings", AccountKind.CASH, null);
+        UUID other = account("Other", AccountKind.CASH, null);
+        UUID id =
+                plan.insertGoal(
+                        household,
+                        new PlanGoal.Details(
+                                "Move",
+                                new BigDecimal("500.00"),
+                                LocalDate.of(2027, 6, 1),
+                                savings,
+                                null,
+                                new BigDecimal("900.00"),
+                                null),
+                        null);
+        String nothingToSave = "{\"targetAmount\":\"0\",\"accountId\":\"%s\"}";
+
+        refuses(update(id, nothingToSave.formatted(other)), "accountId");
+        assertThat(stored().accountId()).isEqualTo(savings);
+
+        // The dialog sends the account the goal already has: it is let go, not refused.
+        update(id, nothingToSave.formatted(savings)).andExpect(status().isNoContent());
+        assertThat(stored().accountId()).isNull();
+        assertThat(stored().isPureCostChange()).isTrue();
+        refuses(update(id, "{\"accountId\":\"%s\"}".formatted(savings)), "accountId");
+    }
+
+    // The household's clock says November 27; in UTC it is already the 28th.
+    @Test
+    void aCostChangeIsMarkedDoneTodayAndTakenBack() throws Exception {
+        UUID id = event("0.00", "2026-10-15", "1200.00", null);
+
+        update(id, "{\"retireCostChange\":true}").andExpect(status().isNoContent());
+        assertThat(stored().costChangeRetiredOn()).isEqualTo(LocalDate.of(2026, 11, 27));
+
+        update(id, "{\"retireCostChange\":false}").andExpect(status().isNoContent());
+        assertThat(stored().costChangeRetiredOn()).isNull();
+
+        UUID plain = plan.insertGoal(household, "Trip", BigDecimal.TEN, null, null, null);
+        refuses(update(plain, "{\"retireCostChange\":true}"), "retireCostChange");
+        update(plain, "{\"retireCostChange\":false}").andExpect(status().isNoContent());
+    }
+
+    @Test
+    void movingAnEventLaterCountsItAgain() throws Exception {
+        UUID id = event("5.00", "2026-10-15", "1200.00", "2026-11-01");
+
+        // Today isn't later than today: it stays done.
+        update(id, "{\"targetDate\":\"2026-11-27\"}").andExpect(status().isNoContent());
+        assertThat(stored().costChangeRetiredOn()).isEqualTo(LocalDate.of(2026, 11, 1));
+        update(id, "{\"targetDate\":\"2026-11-28\"}").andExpect(status().isNoContent());
+        assertThat(stored().costChangeRetiredOn()).isNull();
+
+        // Marked done before its date, it stays done while the date doesn't change.
+        update(id, "{\"retireCostChange\":true}").andExpect(status().isNoContent());
+        update(id, "{\"targetDate\":\"2026-11-28\"}").andExpect(status().isNoContent());
+        assertThat(stored().costChangeRetiredOn()).isEqualTo(LocalDate.of(2026, 11, 27));
+        // Asked for both, the mark wins.
+        update(id, "{\"targetDate\":\"2027-01-05\",\"retireCostChange\":true}")
+                .andExpect(status().isNoContent());
+        assertThat(stored().costChangeRetiredOn()).isEqualTo(LocalDate.of(2026, 11, 27));
+
+        update(id, "{\"monthlyCostChange\":\"0\"}").andExpect(status().isNoContent());
+        assertThat(stored().costChangeRetiredOn()).isNull();
+    }
 }

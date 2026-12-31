@@ -15,6 +15,7 @@ import com.rankedfinance.ranks.RankRules;
 import com.rankedfinance.ranks.RankToday;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -117,7 +118,7 @@ public final class PlanSteps {
                         .toList();
         if (!leadingGoals.isEmpty()) {
             Rank after = reached.isEmpty() ? null : reached.getLast();
-            route.add(new GoalGap(after, goalSteps(leadingGoals, goalBalances)));
+            route.add(new GoalGap(after, goalSteps(leadingGoals, goalBalances, today.today())));
         }
 
         for (Rank rank : Rank.values()) {
@@ -131,7 +132,7 @@ public final class PlanSteps {
                             .sorted(Comparator.comparingInt(PlanGoal::position))
                             .toList();
             if (!gap.isEmpty()) {
-                route.add(new GoalGap(rank, goalSteps(gap, goalBalances)));
+                route.add(new GoalGap(rank, goalSteps(gap, goalBalances, today.today())));
             }
         }
         return new PlanLayout(reached, reachedSteps, route);
@@ -449,14 +450,25 @@ public final class PlanSteps {
                 null);
     }
 
-    private static List<PlanStep> goalSteps(List<PlanGoal> goals, Map<UUID, BigDecimal> balances) {
+    /**
+     * A goal is done once its account holds the amount. A life event with nothing to save for is
+     * done once real spending has replaced its cost change.
+     */
+    private static List<PlanStep> goalSteps(
+            List<PlanGoal> goals, Map<UUID, BigDecimal> balances, LocalDate today) {
         return goals.stream()
                 .map(
                         goal -> {
+                            boolean nothingToSave = goal.isPureCostChange();
                             BigDecimal current =
-                                    goal.accountId() == null
+                                    nothingToSave || goal.accountId() == null
                                             ? null
                                             : balances.get(goal.accountId());
+                            boolean done =
+                                    nothingToSave
+                                            ? goal.isCostChangeRetired(today)
+                                            : current != null
+                                                    && current.compareTo(goal.targetAmount()) >= 0;
                             return new PlanStep(
                                     goal.id().toString(),
                                     null,
@@ -470,7 +482,7 @@ public final class PlanSteps {
                                     null,
                                     null,
                                     null,
-                                    current != null && current.compareTo(goal.targetAmount()) >= 0,
+                                    done,
                                     null,
                                     null,
                                     null,

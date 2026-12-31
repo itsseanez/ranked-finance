@@ -22,6 +22,7 @@ import {
 import { ExtraPayCard } from "@/features/plan/ExtraPayCard";
 import { GoalDialog, type EditedGoal } from "@/features/plan/GoalDialog";
 import { incomeText } from "@/features/plan/income-text";
+import { isCostChangeOnly } from "@/features/plan/life-events";
 import { cardHeading, iconTile, quietPill } from "@/features/plan/look";
 import { PlanRoute } from "@/features/plan/PlanRoute";
 import { ReachedLine } from "@/features/plan/ReachedLine";
@@ -343,9 +344,13 @@ export function PlanPage() {
   const nameOf = (key: string) =>
     context.ladder.find((r) => r.key === key)?.name ?? key;
   const reachedKeys = view?.reached ?? [];
+  // A cost change with nothing to save for is a date on the route, not a step to finish.
   const stepCount = (view?.route ?? []).reduce(
     (sum, section) =>
-      sum + (section.steps ?? []).filter((s) => s.status !== "done").length,
+      sum +
+      (section.steps ?? []).filter(
+        (s) => s.status !== "done" && !isCostChangeOnly(s),
+      ).length,
     0,
   );
   const openAddGoal = () => setDialog({});
