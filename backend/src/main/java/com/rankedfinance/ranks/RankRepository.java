@@ -374,6 +374,28 @@ public class RankRepository {
                 .list();
     }
 
+    /**
+     * The rank held at the end of {@code date}: what the last change on or before it left. Empty
+     * when there was no rank yet, or when that change dropped the household below Iron.
+     */
+    public Optional<Rank> rankOn(UUID householdId, LocalDate date) {
+        // The mapper wraps the column because a query can't return a null row (rank is null below
+        // Iron), so "no row" and "no rank" both come out as an empty Optional.
+        return jdbcClient
+                .sql(
+                        """
+                        select rank from rank_history
+                        where household_id = :householdId and date <= :date
+                        order by date desc, seq desc
+                        limit 1
+                        """)
+                .param("householdId", householdId)
+                .param("date", date)
+                .query((rs, rowNum) -> rank(rs.getString("rank")))
+                .optional()
+                .flatMap(held -> held);
+    }
+
     /** Changes dated from through to (both included), oldest first, in the order written. */
     public List<HistoryEntry> historyBetween(UUID householdId, LocalDate from, LocalDate to) {
         return jdbcClient

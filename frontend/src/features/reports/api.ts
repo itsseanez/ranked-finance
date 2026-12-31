@@ -25,6 +25,9 @@ export type MerchantOption = components["schemas"]["MerchantOption"];
 export type ReportAccount = components["schemas"]["AccountResponse"];
 export type LayoutView = components["schemas"]["SetupView"];
 export type TagReport = components["schemas"]["TagReportResponse"];
+export type RecapsList = components["schemas"]["RecapsListResponse"];
+export type MonthlyRecap = components["schemas"]["MonthlyRecapResponse"];
+export type YearlyRecap = components["schemas"]["YearlyRecapResponse"];
 export type ReportTransactionPage =
   components["schemas"]["ReportTransactionPage"];
 export type ReportTransactionSummary =
@@ -141,6 +144,51 @@ const tagReportPath = (id: string, scope: ReportScope, suffix = "") =>
 /** The CSV download for a tag's page. */
 export const tagReportCsvUrl = (id: string, scope: ReportScope): string =>
   tagReportPath(id, scope, ".csv");
+
+const recapPath = (scope: ReportScope, path = "") =>
+  withQuery(`${BASE}/recaps${path}`, new URLSearchParams({ scope }));
+const monthlyPath = (month: string, suffix = "") =>
+  `/monthly/${encodeURIComponent(month)}${suffix}`;
+const yearlyPath = (year: string, suffix = "") =>
+  `/yearly/${encodeURIComponent(year)}${suffix}`;
+
+/** One recap request. Switching scope keeps the numbers on screen; another period starts afresh. */
+function useRecap<T>(path: string, scope: ReportScope, enabled: boolean) {
+  return useQuery({
+    queryKey: [...reportsQueryKey, "recaps", path, scope],
+    queryFn: () => apiFetch<T>(recapPath(scope, path)),
+    placeholderData: (previous, query) =>
+      query?.queryKey[reportsQueryKey.length + 1] === path
+        ? previous
+        : undefined,
+    enabled,
+    // A month that isn't over yet is refused; asking again won't change the answer.
+    retry: false,
+  });
+}
+
+/** The years and months with a recap, newest first. */
+export const useRecapsList = (scope: ReportScope, enabled = true) =>
+  useRecap<RecapsList>("", scope, enabled);
+
+/** One complete month ("2026-11") looked back on. */
+export const useMonthlyRecap = (
+  month: string,
+  scope: ReportScope,
+  enabled = true,
+) => useRecap<MonthlyRecap>(monthlyPath(month), scope, enabled);
+
+/** One year looked back on; the current one runs to today. */
+export const useYearlyRecap = (
+  year: string,
+  scope: ReportScope,
+  enabled = true,
+) => useRecap<YearlyRecap>(yearlyPath(year), scope, enabled);
+
+export const monthlyRecapCsvUrl = (month: string, scope: ReportScope): string =>
+  recapPath(scope, monthlyPath(month, ".csv"));
+export const yearlyRecapCsvUrl = (year: string, scope: ReportScope): string =>
+  recapPath(scope, yearlyPath(year, ".csv"));
 
 /** Waits until typing pauses before a value is used. */
 function useDebounced<T>(value: T, ms: number): T {

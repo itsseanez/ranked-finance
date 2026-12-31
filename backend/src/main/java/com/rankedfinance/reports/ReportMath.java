@@ -205,7 +205,7 @@ public final class ReportMath {
                 .thenComparing(SpendingReport.Line::key);
     }
 
-    private static Map<String, BigDecimal> byCategory(List<MonthCategoryTotal> totals) {
+    static Map<String, BigDecimal> byCategory(List<MonthCategoryTotal> totals) {
         Map<String, BigDecimal> out = new TreeMap<>();
         for (MonthCategoryTotal t : totals) {
             if (t.kind() == CategoryKind.SPENDING) {
@@ -244,7 +244,7 @@ public final class ReportMath {
         return sum;
     }
 
-    private static String groupOf(String categoryKey, Map<String, String> groupOfCategory) {
+    static String groupOf(String categoryKey, Map<String, String> groupOfCategory) {
         String group = groupOfCategory.get(categoryKey);
         if (group != null) {
             return group;
@@ -260,16 +260,22 @@ public final class ReportMath {
         return values.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
-    private static BigDecimal average(BigDecimal windowTotal, int months) {
+    static BigDecimal average(BigDecimal windowTotal, int months) {
         if (months < 2) {
             return null;
         }
         return windowTotal.divide(BigDecimal.valueOf(months), 2, RoundingMode.HALF_UP);
     }
 
+    /**
+     * {@code saved} as a whole percent of {@code income}, which must be above zero. Capped at what
+     * an int holds: a few cents of income beside a house's down payment is a percent far beyond it.
+     */
     static Integer rate(BigDecimal saved, BigDecimal income) {
         return saved.multiply(BigDecimal.valueOf(100))
                 .divide(income, 0, RoundingMode.HALF_UP)
+                .max(BigDecimal.valueOf(Integer.MIN_VALUE))
+                .min(BigDecimal.valueOf(Integer.MAX_VALUE))
                 .intValueExact();
     }
 

@@ -319,7 +319,7 @@ public class ReportService {
      * starts after its 1st holds only part of a month's spending, so it is left out too. Empty when
      * no month qualifies.
      */
-    private Optional<ReportRange> averageWindow(
+    static Optional<ReportRange> averageWindow(
             Optional<LocalDate> firstDate, LocalDate to, LocalDate today) {
         YearMonth last = YearMonth.from(to);
         if (!to.equals(last.atEndOfMonth())) {
@@ -444,7 +444,7 @@ public class ReportService {
     }
 
     /** Each category's group key; groups are the rows with no parent. */
-    private Map<String, String> groupOfCategory() {
+    Map<String, String> groupOfCategory() {
         List<Category> all = categories.findAll();
         Map<UUID, String> groupKeys = new HashMap<>();
         for (Category c : all) {

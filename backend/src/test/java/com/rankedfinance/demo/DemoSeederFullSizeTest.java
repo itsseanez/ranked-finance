@@ -18,6 +18,7 @@ import com.rankedfinance.ranks.RankDaily;
 import com.rankedfinance.ranks.RankService;
 import com.rankedfinance.ranks.RankView;
 import com.rankedfinance.ranks.RanksResponse;
+import com.rankedfinance.reports.RecapService;
 import com.rankedfinance.reports.ReportFilter;
 import com.rankedfinance.reports.ReportRange;
 import com.rankedfinance.reports.ReportService;
@@ -198,6 +199,7 @@ class DemoSeederFullSizeTest {
     @Autowired RankService rankService;
     @Autowired PlanService planService;
     @Autowired ReportService reportService;
+    @Autowired RecapService recapService;
     @Autowired ReportTransactionsRepository reportTransactions;
     @Autowired ApplicationContext context;
     @Autowired Clock clock;
@@ -1137,6 +1139,70 @@ class DemoSeederFullSizeTest {
                         explain(
                                 builtSql(REPORTS + "ReportTotals", "merchantsSql", untagged),
                                 reportParams(owner, last12, untagged, "limit", 10))));
+        addRecapTimings(timings, viewer, today, none, justMe);
+    }
+
+    /** The recaps: the list, and the newest complete month and year in both views. */
+    private void addRecapTimings(
+            List<Timing> timings,
+            CurrentUser viewer,
+            LocalDate today,
+            ReportFilter household,
+            ReportFilter justMe) {
+        UUID householdId = viewer.householdId();
+        String home = households.homeCurrency(householdId);
+        YearMonth month = YearMonth.from(today).minusMonths(1);
+        ReportRange monthRange = reportService.range(householdId, "month:" + month);
+        int year = today.getYear() - 1;
+        ReportRange yearRange = reportService.range(householdId, "year:" + year);
+        timings.add(
+                time(
+                        "Recaps list",
+                        100,
+                        () -> recapService.list(viewer, null),
+                        explain(
+                                constant(NET_WORTH_REPOSITORY, "EARLIEST"),
+                                Map.of("householdId", householdId, "currency", home))));
+        for (ReportFilter filter : List.of(household, justMe)) {
+            String scope = filter.justMe() ? "me" : "household";
+            String view = filter.justMe() ? "just me" : null;
+            timings.add(
+                    time(
+                            "Monthly recap (" + (view == null ? "last complete month" : view) + ")",
+                            500,
+                            () -> recapService.monthly(viewer, scope, month.toString()),
+                            explain(
+                                    builtSql(
+                                            REPORTS + "ReportTransactionsRepository",
+                                            "largestSpendingSql",
+                                            filter),
+                                    reportParams(viewer.id(), monthRange, filter, "limit", 10)),
+                            explain(
+                                    builtSql(REPORTS + "ReportTotals", "tagTotalsSql", filter),
+                                    reportParams(viewer.id(), monthRange, filter))));
+            timings.add(
+                    time(
+                            "Yearly recap (" + (view == null ? "last complete year" : view) + ")",
+                            500,
+                            () -> recapService.yearly(viewer, scope, year),
+                            explain(
+                                    builtSql(REPORTS + "ReportTotals", "tagTotalsSql", filter),
+                                    reportParams(viewer.id(), yearRange, filter)),
+                            explain(
+                                    constant(
+                                            "com.rankedfinance.ranks.RankFactsRepository",
+                                            "BALANCES_ON_DATES"),
+                                    Map.of(
+                                            "householdId",
+                                            householdId,
+                                            "dates",
+                                            Set.of(yearRange.from(), yearRange.to())))));
+        }
+        timings.add(
+                time(
+                        "Yearly recap (year to date)",
+                        500,
+                        () -> recapService.yearly(viewer, null, today.getYear())));
     }
 
     private UUID tagNamed(UUID household, String name) {

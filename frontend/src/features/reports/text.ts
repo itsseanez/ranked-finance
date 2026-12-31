@@ -5,6 +5,10 @@ import type { TabKey } from "@/features/reports/tabs";
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
+/** "1 year" or "1.5 more years", from a number already formatted. */
+const yearsOf = (years: string, more = "") =>
+  `${years} ${more}${years === "1" ? "year" : "years"}`;
+
 /** How much time a peer comparison's amounts cover. */
 export type PeerPer = "month" | "quarter" | "year";
 const perWords: Record<PeerPer, { ly: string; short: string }> = {
@@ -726,6 +730,145 @@ export const text = {
     share: "Share",
     transactions: "Tagged transactions",
   },
+  /** Monthly and yearly recaps (`/reports/recaps`). */
+  recaps: {
+    title: "Recaps",
+    subtitle: "A look back at each month and year",
+    back: "Reports",
+    backToAll: "All recaps",
+    loading: "Loading your recaps…",
+    listFailed: "Your recaps couldn't be loaded.",
+    empty:
+      "No recaps yet. The first one shows up here when a month with transactions or balances is over.",
+    yearsHeading: "Yearly recaps",
+    monthsHeading: "Monthly recaps",
+    yearToDate: "Year to date",
+    /** The month or year is already formatted, here and below. */
+    titleFor: (period: string) => `${period} recap`,
+    loadingOne: "Loading this recap…",
+    failed: "This recap couldn't be loaded.",
+    unavailable:
+      "There's no recap for this period. A month gets its recap once it's over, and a year from February.",
+    previous: (period: string) => `Previous recap, ${period}`,
+    next: (period: string) => `Next recap, ${period}`,
+    openInReports: "Open in Reports",
+    exportLabel: (period: string) => `Export the ${period} recap as CSV`,
+    noValue: "—",
+    rank: {
+      title: "Rank",
+      /** The date is already formatted. */
+      asOf: (date: string) => `Rank on ${date}`,
+      unranked: "No rank yet",
+      startedAt: (rank: string) => `Started the year at ${rank}`,
+      startedUnranked: "Started the year with no rank",
+      changes: "Rank changes",
+      noChanges: "No rank changes",
+      /** Shown in Just me, where every other number is the viewer's own. */
+      household: "The rank is the whole household's, from its shared accounts.",
+    },
+    summary: {
+      title: "Income, spending, and savings",
+      income: "Income",
+      spending: "Spending",
+      saved: "Saved",
+      savingsRate: "Savings rate",
+      invested: (amount: string) => `${amount} of it invested`,
+      investedMore: (amount: string) => `${amount} invested`,
+      averageOf: (months: number) => `the ${months}-month average`,
+      /** "the same days in 2025", for a year that isn't over. */
+      sameDays: (year: string) => `the same days in ${year}`,
+      more: (amount: string, than: string) => `${amount} more than ${than}`,
+      less: (amount: string, than: string) => `${amount} less than ${than}`,
+      same: (than: string) => `Same as ${than}`,
+      points: (n: number, than: string) =>
+        `${plural(Math.abs(n), "point", "points")} ${n > 0 ? "higher" : "lower"} than ${than}`,
+      noIncome: "No income",
+      noPrevious: "Nothing earlier to compare with yet.",
+    },
+    netWorth: {
+      title: "Net worth",
+      up: (amount: string) => `Up ${amount}`,
+      down: (amount: string) => `Down ${amount}`,
+      same: "No change",
+      fromTo: (start: string, end: string) => `${start} to ${end}`,
+      type: "Type",
+      change: "Change",
+      empty: "No balances in this period.",
+    },
+    categories: {
+      top: "Top categories",
+      changes: "Biggest changes",
+      changesNote: (average: string) => `Compared with ${average}.`,
+      category: "Category",
+      amount: "Amount",
+      average: (months: number) =>
+        months > 0 ? `${months}-month average` : "Average",
+      change: "Change",
+      percent: "Percent",
+      noSpending: "No spending this month.",
+      tooFewMonths:
+        "Changes show up here once there are 2 complete months to average.",
+      noChanges: "Nothing moved from the average this month.",
+    },
+    transactions: {
+      title: "Largest transactions",
+      date: "Date",
+      name: "Name",
+      category: "Category",
+      tags: "Tags",
+      amount: "Amount",
+      empty: "No spending this month.",
+    },
+    tags: {
+      title: "Tags",
+      topTitle: "Top tags",
+      empty: "No tagged spending in this period.",
+      count: (n: number) => plural(n, "transaction", "transactions"),
+      note: "A transaction with several tags counts under each one.",
+    },
+    legend: {
+      title: "Progress toward Legend",
+      /** Years of expenses saved, to one decimal. */
+      years: (years: string) => yearsOf(years),
+      headline: (years: string, target: number) =>
+        `${years} of ${target} years of expenses saved`,
+      gained: (years: string) => `${yearsOf(years, "more ")} than at the start`,
+      lost: (years: string) => `${yearsOf(years, "fewer ")} than at the start`,
+      same: "The same as at the start",
+      bars: (target: number) =>
+        `Years of expenses saved at the start and end, out of ${target}`,
+      date: "Date",
+      savings: "Savings",
+      yearlySpending: "Yearly spending",
+      covered: "Years saved",
+      missing:
+        "There isn't enough history yet to work this out. It needs balances and complete months of spending.",
+      unknown: "Not enough history",
+      /** Shown in Just me, where every other number is the viewer's own. */
+      household:
+        "Progress toward Legend is the whole household's, from its shared accounts.",
+    },
+    groups: {
+      title: "Spending by category group",
+      group: "Category group",
+      change: "Change",
+      percent: "Percent",
+      share: "Share",
+      key: (previous: string) =>
+        `Solid bar: this year. Light bar: ${previous}.`,
+      empty: "No spending in this period.",
+    },
+    months: {
+      title: "Month by month",
+      best: "Best month",
+      worst: "Lowest month",
+      soFar: "So far",
+      callout: (month: string, rate: string) => `${month}, ${rate} saved`,
+      open: (month: string) => `Open the ${month} recap`,
+      empty: "No income or spending in this period.",
+      month: "Month",
+    },
+  },
   /** Keys the report sends that aren't categories. */
   flowNames: {
     invested: "Invested",
@@ -737,3 +880,7 @@ export const text = {
   } as Record<string, string>,
   percent: (n: number) => `${n}%`,
 };
+
+/** A percent change with its sign ("+12%", "-8%"), or a dash when there is nothing to compare with. */
+export const signedPercent = (n: number | null | undefined): string =>
+  n == null ? text.recaps.noValue : `${n > 0 ? "+" : ""}${text.percent(n)}`;

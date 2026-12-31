@@ -791,4 +791,50 @@ class NetWorthRepositoryTest {
         assertThat(repository.accountSnapshots(household, member, dec(2), dec(3)))
                 .containsOnlyKeys(shared, mine);
     }
+
+    @Test
+    void earliestDateIsTheFirstDayTheViewCounts() {
+        UUID household = TestOwner.householdOf(jdbc, owner);
+        UUID member = TestOwner.addMember(jdbc, household, "member@example.com", "Sam");
+        UUID joint = cash("Joint");
+        snap(joint, dec(4), "100.00");
+        UUID secret =
+                accounts.insertManual(
+                        household,
+                        member,
+                        new NewManualAccount(
+                                "Mine",
+                                null,
+                                null,
+                                AccountKind.CASH,
+                                "USD",
+                                null,
+                                null,
+                                UpdateReminder.NEVER,
+                                null,
+                                "private"));
+        snap(secret, dec(2), "5000.00");
+        // Counted by nobody: another currency, an open duplicate question, and a row from the day
+        // its account closed.
+        snap(account("CAD cash", AccountKind.CASH, "CAD"), dec(1), "900.00");
+        UUID duplicate = cash("Duplicate");
+        snap(duplicate, dec(1), "70.00");
+        jdbc.sql("update accounts set possible_duplicate_of = :of where id = :id")
+                .param("of", joint)
+                .param("id", duplicate)
+                .update();
+        UUID closed = cash("Closed");
+        snap(closed, dec(1), "50.00");
+        accounts.setClosedOn(household, closed, dec(1));
+
+        assertThat(repository.earliestDate(household, null, "USD")).contains(dec(4));
+        assertThat(repository.earliestDate(household, owner, "USD")).contains(dec(4));
+        assertThat(repository.earliestDate(household, member, "USD")).contains(dec(2));
+        assertThat(repository.earliestDate(household, null, "CAD")).contains(dec(1));
+
+        // Closed later, the account counted until then.
+        accounts.setClosedOn(household, closed, dec(3));
+        assertThat(repository.earliestDate(household, null, "USD")).contains(dec(1));
+        assertThat(repository.earliestDate(UUID.randomUUID(), null, "USD")).isEmpty();
+    }
 }

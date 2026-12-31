@@ -1,6 +1,8 @@
 package com.rankedfinance.reports;
 
 import com.rankedfinance.accounts.AccountGroups;
+import com.rankedfinance.categories.Category;
+import com.rankedfinance.categories.TransactionRow;
 import com.rankedfinance.reports.ReportResponse.CashFlowItem;
 import com.rankedfinance.reports.ReportResponse.IncomeCategoryLine;
 import com.rankedfinance.reports.ReportResponse.IncomePayerLine;
@@ -8,9 +10,11 @@ import com.rankedfinance.reports.ReportResponse.IncomeSpendingBucket;
 import com.rankedfinance.reports.ReportResponse.MerchantSpending;
 import com.rankedfinance.reports.ReportResponse.NetWorthTypePoint;
 import com.rankedfinance.reports.ReportResponse.SpendingLine;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -51,6 +55,56 @@ public final class ReportCsv {
 
     static final List<String> TAG_HEADER =
             List.of("table", "key", "name", "spending", "income", "net", "transactions");
+
+    /**
+     * {@code section} says what a row is. {@code amount} is the period's figure (for net worth, its
+     * end), {@code previous} last month's (its start), {@code change} the difference; {@code
+     * percent_change} is against the monthly average. A savings rate is a whole percent.
+     */
+    static final List<String> MONTHLY_RECAP_HEADER =
+            List.of(
+                    "section",
+                    "key",
+                    "name",
+                    "category",
+                    "date",
+                    "amount",
+                    "previous",
+                    "change",
+                    "monthly_average",
+                    "change_from_average",
+                    "percent_change",
+                    "transactions");
+
+    /**
+     * The same columns against last year (for net worth and Legend, the period's end against its
+     * start); a {@code month} row fills the last ones.
+     */
+    static final List<String> YEARLY_RECAP_HEADER =
+            List.of(
+                    "section",
+                    "key",
+                    "name",
+                    "date",
+                    "amount",
+                    "previous",
+                    "change",
+                    "percent_change",
+                    "share",
+                    "transactions",
+                    "income",
+                    "spending",
+                    "saved",
+                    "savings_rate",
+                    "note");
+
+    private static final Map<String, String> ACCOUNT_GROUP_NAMES =
+            Map.of(
+                    "cash", "Cash",
+                    "investments", "Investments",
+                    "credit_cards", "Credit cards",
+                    "loans", "Loans",
+                    "property", "Property");
 
     /** Names of the cash-flow lines that aren't categories (ReportMath's flow keys). */
     static final Map<String, String> FLOW_NAMES =
@@ -215,6 +269,346 @@ public final class ReportCsv {
             }
         }
         return out.toString();
+    }
+
+    /** A monthly recap as one table, in the page's order. */
+    static String ofMonthlyRecap(MonthlyRecapResponse recap, Map<String, String> categoryNames) {
+        StringBuilder out = new StringBuilder(BOM).append(row(MONTHLY_RECAP_HEADER));
+        for (List<String> r : rankRows(recap.rank(), recap.to())) {
+            out.append(row(r.get(0), r.get(1), r.get(2), "", r.get(3), "", "", "", "", "", "", ""));
+        }
+        RecapViews.RecapSummaryView s = recap.summary();
+        RecapViews.RecapPreviousView p = s.previous();
+        RecapViews.RecapAverageView a = s.average();
+        String[][] figures = {
+            {
+                "income",
+                "Income",
+                s.income(),
+                p == null ? "" : p.income(),
+                p == null ? "" : p.incomeChange(),
+                a == null ? "" : a.income(),
+                a == null ? "" : a.incomeChange()
+            },
+            {
+                "spending",
+                "Spending",
+                s.spending(),
+                p == null ? "" : p.spending(),
+                p == null ? "" : p.spendingChange(),
+                a == null ? "" : a.spending(),
+                a == null ? "" : a.spendingChange()
+            },
+            {
+                "saved",
+                "Saved",
+                s.saved(),
+                p == null ? "" : p.saved(),
+                p == null ? "" : p.savedChange(),
+                a == null ? "" : a.saved(),
+                a == null ? "" : a.savedChange()
+            },
+            {"invested", "Invested", s.invested(), "", "", "", ""},
+            {
+                "savings_rate",
+                "Savings rate",
+                text(s.savingsRate()),
+                p == null ? "" : text(p.savingsRate()),
+                p == null ? "" : text(p.savingsRateChange()),
+                a == null ? "" : text(a.savingsRate()),
+                a == null ? "" : text(a.savingsRateChange())
+            }
+        };
+        for (String[] f : figures) {
+            out.append(row("summary", f[0], f[1], "", "", f[2], f[3], f[4], f[5], f[6], "", ""));
+        }
+        for (List<String> r : netWorthRows(recap.netWorth())) {
+            out.append(
+                    row(
+                            "net_worth",
+                            r.get(0),
+                            r.get(1),
+                            "",
+                            r.get(2),
+                            r.get(3),
+                            r.get(4),
+                            r.get(5),
+                            "",
+                            "",
+                            "",
+                            ""));
+        }
+        for (MonthlyRecapResponse.RecapCategoryLine c : recap.topCategories()) {
+            out.append(
+                    row(
+                            "top_category",
+                            c.key(),
+                            name(c.key(), categoryNames),
+                            name(c.groupKey(), categoryNames),
+                            "",
+                            c.amount(),
+                            c.previous(),
+                            "",
+                            c.monthlyAverage(),
+                            c.changeFromAverage(),
+                            "",
+                            ""));
+        }
+        for (MonthlyRecapResponse.RecapCategoryChange c : recap.biggestChanges()) {
+            out.append(
+                    row(
+                            "biggest_change",
+                            c.key(),
+                            name(c.key(), categoryNames),
+                            name(c.groupKey(), categoryNames),
+                            "",
+                            c.amount(),
+                            "",
+                            "",
+                            c.monthlyAverage(),
+                            c.change(),
+                            text(c.percentChange()),
+                            ""));
+        }
+        for (TransactionRow t : recap.largestTransactions()) {
+            // A row that was never categorized counts as Uncategorized, as in the totals.
+            String category =
+                    t.categoryKey() == null ? Category.UNCATEGORIZED_KEY : t.categoryKey();
+            out.append(
+                    row(
+                            "largest_transaction",
+                            category,
+                            t.merchant() == null || t.merchant().isBlank()
+                                    ? t.description()
+                                    : t.merchant(),
+                            name(category, categoryNames),
+                            t.date().toString(),
+                            t.amount(),
+                            "",
+                            "",
+                            "",
+                            "",
+                            "",
+                            ""));
+        }
+        for (RecapViews.RecapTag t : recap.tags()) {
+            out.append(
+                    row(
+                            "tag",
+                            t.id().toString(),
+                            t.name(),
+                            "",
+                            "",
+                            t.spending(),
+                            "",
+                            "",
+                            "",
+                            "",
+                            "",
+                            String.valueOf(t.count())));
+        }
+        return out.toString();
+    }
+
+    /** A yearly recap as one table, in the page's order. */
+    static String ofYearlyRecap(YearlyRecapResponse recap, Map<String, String> categoryNames) {
+        StringBuilder out = new StringBuilder(BOM).append(row(YEARLY_RECAP_HEADER));
+        out.append(
+                yearly(
+                        "rank_at_start",
+                        recap.rankAtStart(),
+                        rankName(recap.rankAtStart()),
+                        recap.from().toString()));
+        for (List<String> r : rankRows(recap.rank(), recap.to())) {
+            out.append(yearly(r.get(0), r.get(1), r.get(2), r.get(3)));
+        }
+        RecapViews.RecapSummaryView s = recap.summary();
+        RecapViews.RecapPreviousView p = s.previous();
+        out.append(
+                yearly(
+                        "summary",
+                        "income",
+                        "Income",
+                        "",
+                        s.income(),
+                        p == null ? "" : p.income(),
+                        p == null ? "" : p.incomeChange()));
+        out.append(
+                yearly(
+                        "summary",
+                        "spending",
+                        "Spending",
+                        "",
+                        s.spending(),
+                        p == null ? "" : p.spending(),
+                        p == null ? "" : p.spendingChange()));
+        out.append(
+                yearly(
+                        "summary",
+                        "saved",
+                        "Saved",
+                        "",
+                        s.saved(),
+                        p == null ? "" : p.saved(),
+                        p == null ? "" : p.savedChange()));
+        out.append(yearly("summary", "invested", "Invested", "", s.invested()));
+        out.append(
+                yearly(
+                        "summary",
+                        "savings_rate",
+                        "Savings rate",
+                        "",
+                        text(s.savingsRate()),
+                        p == null ? "" : text(p.savingsRate()),
+                        p == null ? "" : text(p.savingsRateChange())));
+        for (List<String> r : netWorthRows(recap.netWorth())) {
+            out.append(
+                    yearly(
+                            "net_worth",
+                            r.get(0),
+                            r.get(1),
+                            r.get(2),
+                            r.get(3),
+                            r.get(4),
+                            r.get(5)));
+        }
+        YearlyRecapResponse.RecapLegendView legend = recap.legend();
+        String end = legend.end().date().toString();
+        out.append(
+                yearly(
+                        "legend",
+                        "assets",
+                        "Savings counted toward Legend",
+                        end,
+                        legend.end().assets(),
+                        legend.start().assets()));
+        out.append(
+                yearly(
+                        "legend",
+                        "yearly_spending",
+                        "Yearly spending",
+                        end,
+                        legend.end().yearlySpending(),
+                        legend.start().yearlySpending()));
+        out.append(
+                yearly(
+                        "legend",
+                        "years_covered",
+                        "Years of spending covered",
+                        end,
+                        legend.end().yearsCovered(),
+                        legend.start().yearsCovered(),
+                        legend.yearsChange()));
+        out.append(
+                yearly(
+                        "legend",
+                        "target_years",
+                        "Years of spending for Legend",
+                        "",
+                        String.valueOf(legend.targetYears())));
+        for (YearlyRecapResponse.RecapGroupLine g : recap.groups()) {
+            out.append(
+                    yearly(
+                            "spending_group",
+                            g.key(),
+                            name(g.key(), categoryNames),
+                            "",
+                            g.amount(),
+                            g.previous(),
+                            g.change(),
+                            text(g.percentChange()),
+                            text(g.share())));
+        }
+        for (YearlyRecapResponse.RecapMonth m : recap.months()) {
+            String note =
+                    m.month().equals(recap.bestMonth())
+                            ? "best"
+                            : m.month().equals(recap.worstMonth())
+                                    ? "worst"
+                                    : m.complete() ? "" : "so far";
+            out.append(
+                    yearly(
+                            "month",
+                            m.month(),
+                            m.month(),
+                            "",
+                            "",
+                            "",
+                            "",
+                            "",
+                            "",
+                            "",
+                            m.income(),
+                            m.spending(),
+                            m.saved(),
+                            text(m.savingsRate()),
+                            note));
+        }
+        for (RecapViews.RecapTag t : recap.tags()) {
+            out.append(
+                    yearly(
+                            "tag",
+                            t.id().toString(),
+                            t.name(),
+                            "",
+                            t.spending(),
+                            "",
+                            "",
+                            "",
+                            "",
+                            String.valueOf(t.count())));
+        }
+        return out.toString();
+    }
+
+    /** A yearly recap row: these cells, then empty ones up to the header's width. */
+    private static String yearly(String... cells) {
+        return row(Arrays.copyOf(cells, YEARLY_RECAP_HEADER.size()));
+    }
+
+    /** The rank held on {@code to} and each change: section, rank key, name, and date. */
+    private static List<List<String>> rankRows(ReportRankLine.RankLineView rank, LocalDate to) {
+        List<List<String>> rows = new ArrayList<>();
+        rows.add(Arrays.asList("rank", rank.held(), rankName(rank.held()), to.toString()));
+        for (ReportRankLine.RankChange c : rank.changes()) {
+            rows.add(
+                    Arrays.asList(
+                            "rank_" + c.kind(), c.rank(), rankName(c.rank()), c.date().toString()));
+        }
+        return rows;
+    }
+
+    /** Each group and the total: key, name, end date, end, start, and change. */
+    private static List<List<String>> netWorthRows(RecapViews.RecapNetWorthView n) {
+        List<List<String>> rows = new ArrayList<>();
+        if (n == null) {
+            return rows;
+        }
+        String date = n.endDate().toString();
+        for (RecapViews.RecapNetWorthGroup g : n.groups()) {
+            rows.add(
+                    List.of(
+                            g.group(),
+                            ACCOUNT_GROUP_NAMES.getOrDefault(g.group(), g.group()),
+                            date,
+                            g.end(),
+                            g.start(),
+                            g.change()));
+        }
+        rows.add(
+                List.of("total", "Net worth", date, n.endTotal(), n.startTotal(), n.changeTotal()));
+        return rows;
+    }
+
+    /** "Silver" for {@code silver}; a null key is below Iron. */
+    private static String rankName(String key) {
+        return key == null
+                ? "No rank"
+                : key.substring(0, 1).toUpperCase(Locale.ROOT) + key.substring(1);
+    }
+
+    private static String text(Integer value) {
+        return value == null ? "" : value.toString();
     }
 
     private static String tagSpending(

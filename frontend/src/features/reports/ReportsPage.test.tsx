@@ -365,6 +365,7 @@ function renderAt(
     [
       { path: "/reports", element: <ReportsPage /> },
       { path: "/elsewhere", element: <p>Elsewhere</p> },
+      { path: "/reports/recaps", element: <p>Recaps page</p> },
     ],
     { initialEntries: [path] },
   );
@@ -1564,6 +1565,23 @@ describe("ReportsPage saved reports", () => {
     expect(search().get("report")).toBe("r1");
     await userEvent.click(within(ask).getByRole("button", { name: "Leave" }));
     await vi.waitFor(() => expect(search().get("report")).toBeNull());
+  });
+
+  it("theRecapsLinkOpensTheRecapsAndAsksBeforeLeavingChanges", async () => {
+    const { router } = renderAt("/reports?report=r1", {
+      saved: { r1: monthly() },
+    });
+    await screen.findByText("Monthly check-in");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Previous month" }),
+    );
+    await screen.findByText("Unsaved changes");
+
+    await userEvent.click(screen.getByRole("link", { name: "Recaps" }));
+    const ask = screen.getByRole("dialog", { name: "Leave without saving?" });
+    expect(router.state.location.pathname).toBe("/reports");
+    await userEvent.click(within(ask).getByRole("button", { name: "Leave" }));
+    expect(await screen.findByText("Recaps page")).toBeInTheDocument();
   });
 
   it("saveAsNewWithChangesOpensTheNewReportWithoutAsking", async () => {

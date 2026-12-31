@@ -8,6 +8,7 @@ import {
 } from "@/lib/theme";
 // oxlint-disable-next-line no-restricted-imports -- a static file outside src, which @/ can't reach
 import themeScript from "../../public/theme.js?raw";
+import themeCss from "@/styles/theme.css?raw";
 
 function systemPrefersDark(dark: boolean) {
   vi.stubGlobal("matchMedia", (query: string) => ({
@@ -209,5 +210,22 @@ describe("accent", () => {
     theme.followRank("diamond", ["diamond"]);
     firstPaint();
     expect(root.dataset.accent).toBe("rank-diamond");
+  });
+});
+
+describe("print", () => {
+  const print = themeCss.slice(themeCss.indexOf("@media print"));
+  const rule = (selector: string) =>
+    print.slice(print.indexOf(`${selector} {`)).split("}")[0];
+
+  it("darkModePrintsOnWhite", () => {
+    expect(rule(':root[data-theme="dark"]')).toMatch(
+      /color-scheme: light;[\s\S]*--color-page: #ffffff;/,
+    );
+  });
+
+  it("aRecapSectionStaysWholeAndTheYearsChartsStartAPage", () => {
+    expect(rule("[data-recap-section]")).toContain("break-inside: avoid");
+    expect(rule("[data-recap-break]")).toContain("break-before: page");
   });
 });

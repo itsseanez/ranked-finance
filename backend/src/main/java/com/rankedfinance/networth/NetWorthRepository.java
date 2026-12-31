@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -163,6 +164,29 @@ public class NetWorthRepository {
                 .formatted(GROUP_SQL, accountCondition);
     }
 
+    // Ordered with a limit rather than min(), so Postgres walks the (household_id, date) index from
+    // the oldest day and stops at the first row that counts.
+    private static final String EARLIEST = earliest(Visibility.SHARED_ONLY);
+
+    /** EARLIEST for one person's own accounts (Reports' Just me), private ones included. */
+    private static final String EARLIEST_OWNED = earliest(OWNED);
+
+    private static String earliest(String accountCondition) {
+        return """
+            select s.date
+            from balance_snapshots s
+            join counted_accounts a on a.id = s.account_id
+            where s.household_id = :householdId
+              and a.household_id = :householdId
+              and %s
+              and a.currency = :currency
+              and (a.closed_on is null or s.date < a.closed_on)
+            order by s.date
+            limit 1
+            """
+                .formatted(accountCondition);
+    }
+
     private final JdbcClient jdbcClient;
 
     public NetWorthRepository(JdbcClient jdbcClient) {
@@ -317,6 +341,21 @@ public class NetWorthRepository {
                                         rs.getString("group_key"),
                                         rs.getBigDecimal("value")))
                 .list();
+    }
+
+    /**
+     * The first day with a counted balance: the household's shared accounts, or the ones {@code
+     * ownerId} owns. Empty with none.
+     */
+    public Optional<LocalDate> earliestDate(UUID householdId, UUID ownerId, String currency) {
+        var sql = jdbcClient.sql(ownerId == null ? EARLIEST : EARLIEST_OWNED);
+        if (ownerId != null) {
+            sql = sql.param("ownerId", ownerId);
+        }
+        return sql.param("householdId", householdId)
+                .param("currency", currency)
+                .query((rs, i) -> rs.getDate("date").toLocalDate())
+                .optional();
     }
 
     /**

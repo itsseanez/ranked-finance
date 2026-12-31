@@ -19,8 +19,11 @@ import { MoneyPage } from "@/features/money/MoneyPage";
 import { NotificationsPage } from "@/features/notifications/NotificationsPage";
 import { PlanPage } from "@/features/plan/PlanPage";
 import { RanksPage } from "@/features/ranks/RanksPage";
+import { MonthlyRecapPage } from "@/features/reports/MonthlyRecapPage";
+import { RecapsListPage } from "@/features/reports/RecapsListPage";
 import { ReportsPage } from "@/features/reports/ReportsPage";
 import { TagReportPage } from "@/features/reports/TagReportPage";
+import { YearlyRecapPage } from "@/features/reports/YearlyRecapPage";
 
 /** The old Accounts page's address: every link to it forwards to where that thing lives now. */
 export const accountsRoute: RouteObject = {
@@ -60,6 +63,9 @@ export const routes: RouteObject[] = [
       { path: "plan", element: <PlanPage /> },
       { path: "reports", element: <ReportsPage /> },
       { path: "reports/tags/:id", element: <TagReportPage /> },
+      { path: "reports/recaps", element: <RecapsListPage /> },
+      { path: "reports/recaps/monthly/:month", element: <MonthlyRecapPage /> },
+      { path: "reports/recaps/yearly/:year", element: <YearlyRecapPage /> },
       { path: "money", element: <MoneyPage /> },
       { path: "ranks", element: <RanksPage /> },
       accountsRoute,

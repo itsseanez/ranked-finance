@@ -325,7 +325,12 @@ class JustMeTest {
                         "/api/v1/reports/transactions",
                         "/api/v1/reports/transactions/summary",
                         "/api/v1/reports/merchants",
-                        "/api/v1/reports/spending.csv")) {
+                        "/api/v1/reports/spending.csv",
+                        "/api/v1/reports/recaps",
+                        "/api/v1/reports/recaps/monthly/2026-10",
+                        "/api/v1/reports/recaps/monthly/2026-10.csv",
+                        "/api/v1/reports/recaps/yearly/2026",
+                        "/api/v1/reports/recaps/yearly/2026.csv")) {
             mvc.perform(get(path).param("scope", "everyone").with(asTheAdmin()))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.error").value("validation_failed"))
@@ -355,7 +360,12 @@ class JustMeTest {
                         "/api/v1/reports/transactions",
                         "/api/v1/reports/transactions/summary",
                         "/api/v1/reports/merchants",
-                        "/api/v1/reports/spending.csv")) {
+                        "/api/v1/reports/spending.csv",
+                        "/api/v1/reports/recaps",
+                        "/api/v1/reports/recaps/monthly/2026-10",
+                        "/api/v1/reports/recaps/monthly/2026-10.csv",
+                        "/api/v1/reports/recaps/yearly/2026",
+                        "/api/v1/reports/recaps/yearly/2026.csv")) {
             mvc.perform(get(path).param("scope", "me").with(asTheGuest))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.error").value("validation_failed"))
@@ -569,5 +579,31 @@ class JustMeTest {
                 .andExpect(content().contentTypeCompatibleWith("text/csv"))
                 .andExpect(content().string(containsString("month,2026-10,2026-10,140.00")))
                 .andExpect(content().string(not(containsString("Secret"))));
+    }
+
+    @Test
+    void aRecapNeverShowsSomeoneElsesPrivateMoney() throws Exception {
+        UUID guest = guest();
+        String month = "/api/v1/reports/recaps/monthly/2026-10";
+        String year = "/api/v1/reports/recaps/yearly/2026";
+        for (RequestPostProcessor who :
+                List.of(asTheAdmin(), asTheMember(), asGuest(guest, GUEST_EMAIL))) {
+            for (String path : List.of(month, year)) {
+                mvc.perform(get(path).with(who))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.summary.spending").value("140.00"))
+                        .andExpect(jsonPath("$.netWorth.endTotal").value("1300.00"))
+                        .andExpect(content().string(not(containsString("Secret"))));
+                mvc.perform(get(path + ".csv").with(who))
+                        .andExpect(status().isOk())
+                        .andExpect(content().string(not(containsString("Secret"))));
+            }
+        }
+        mvc.perform(get(month).param("scope", "me").with(asTheAdmin()))
+                .andExpect(jsonPath("$.summary.spending").value("100.00"))
+                .andExpect(content().string(not(containsString("Secret"))));
+        mvc.perform(get(month).param("scope", "me").with(asTheMember()))
+                .andExpect(jsonPath("$.summary.spending").value("65.00"))
+                .andExpect(content().string(containsString("Secret Shop")));
     }
 }

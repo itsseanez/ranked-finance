@@ -615,4 +615,71 @@ class ReportTransactionsRepositoryTest {
                 .extracting(TransactionRow::id)
                 .containsExactly(plain);
     }
+
+    @Test
+    void largestSpendingIsTheBiggestPurchasesFirst() {
+        UUID rent = add(checking, 1, "-900.00", "housing.rent", false, "LANDLORD");
+        UUID older = add(checking, 2, "-50.00", "food.groceries", false, "TRADER");
+        UUID newer = add(checking, 3, "-50.00", "food.groceries", false, "TRADER");
+        UUID unknown = add(checking, 4, "-20.00", null, false, "MYSTERY");
+        add(checking, 5, "-1.00", "food.groceries", false, "TRADER"); // past the limit
+        // None of these is a purchase: a refund, a transfer, money invested, a pending row, income
+        // taken back, and one the month before.
+        add(checking, 6, "5000.00", "shopping.home", false, "DESKS");
+        add(checking, 7, "-6000.00", "transfer.between_accounts", false, null);
+        add(checking, 8, "-7000.00", "transfer.investment", false, null);
+        add(checking, 9, "-8000.00", "food.groceries", true, "TRADER");
+        add(checking, 10, "-300.00", "income.paycheck", false, "ACME");
+        addOn(checking, NOV.atDay(1).minusDays(1), "-9000.00", "housing.rent", false, "LANDLORD");
+        UUID tag = tags.create(household, "Home", "teal");
+        tags.bulkUpdateTags(household, List.of(rent), Set.of(tag), Set.of());
+
+        List<TransactionRow> rows = repo.largestSpending(household, owner, NOV_RANGE, NONE, 4);
+
+        assertThat(rows)
+                .extracting(TransactionRow::id)
+                .containsExactly(rent, newer, older, unknown);
+        assertThat(rows.getFirst().tags()).extracting(c -> c.name()).containsExactly("Home");
+        assertThat(rows.get(1).tags()).isEmpty();
+        assertThat(rows.getFirst().amount()).isEqualTo("-900.00");
+        assertThat(repo.largestSpending(UUID.randomUUID(), owner, NOV_RANGE, NONE, 4)).isEmpty();
+    }
+
+    @Test
+    void largestSpendingFollowsTheView() {
+        UUID member = TestOwner.addMember(jdbc, household, "member@example.com", "Sam");
+        UUID secret = account("Secret", AccountKind.CASH);
+        jdbc.sql(
+                        "update accounts set visibility = 'private', owner_user_id = :m"
+                                + " where id = :id")
+                .param("m", member)
+                .param("id", secret)
+                .update();
+        UUID shared = add(checking, 1, "-10.00", "food.groceries", false, "TRADER");
+        UUID hidden = add(secret, 2, "-70.00", "food.groceries", false, "SECRET SHOP");
+
+        for (UUID viewer : List.of(owner, member)) {
+            assertThat(repo.largestSpending(household, viewer, NOV_RANGE, NONE, 10))
+                    .extracting(TransactionRow::id)
+                    .containsExactly(shared);
+        }
+        assertThat(
+                        repo.largestSpending(
+                                household,
+                                member,
+                                NOV_RANGE,
+                                new ReportFilter(null, null, null, member),
+                                10))
+                .extracting(TransactionRow::id)
+                .containsExactly(hidden);
+        assertThat(
+                        repo.largestSpending(
+                                household,
+                                owner,
+                                NOV_RANGE,
+                                new ReportFilter(null, null, null, owner),
+                                10))
+                .extracting(TransactionRow::id)
+                .containsExactly(shared);
+    }
 }

@@ -74,6 +74,25 @@ class RankRepositoryTest {
         assertThat(ranks.historyBetween(UUID.randomUUID(), d, d.plusYears(1))).isEmpty();
     }
 
+    @Test
+    void rankOnIsWhatTheLastChangeUpToThatDayLeft() {
+        LocalDate d = LocalDate.of(2026, 3, 1);
+        ranks.addHistory(household, d, Optional.of(Rank.IRON), Change.STARTED, false);
+        // Two changes on one day: the later-written one is the rank the day ended with.
+        ranks.addHistory(household, d.plusDays(9), Optional.of(Rank.BRONZE), Change.EARNED, false);
+        ranks.addHistory(household, d.plusDays(9), Optional.of(Rank.SILVER), Change.EARNED, false);
+        ranks.addHistory(household, d.plusDays(20), Optional.empty(), Change.DROPPED, false);
+        ranks.addHistory(household, d.plusDays(30), Optional.of(Rank.IRON), Change.EARNED, true);
+
+        assertThat(ranks.rankOn(household, d.minusDays(1))).isEmpty(); // no row yet
+        assertThat(ranks.rankOn(household, d)).contains(Rank.IRON);
+        assertThat(ranks.rankOn(household, d.plusDays(8))).contains(Rank.IRON);
+        assertThat(ranks.rankOn(household, d.plusDays(9))).contains(Rank.SILVER);
+        assertThat(ranks.rankOn(household, d.plusDays(25))).isEmpty(); // dropped below Iron
+        assertThat(ranks.rankOn(household, d.plusYears(1))).contains(Rank.IRON);
+        assertThat(ranks.rankOn(UUID.randomUUID(), d.plusYears(1))).isEmpty();
+    }
+
     // firstHeld feeds the pause rule: days before a rank was first held never count against it.
     @Test
     void firstHeldUsesHighestRankEverReached() {

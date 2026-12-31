@@ -2,6 +2,7 @@ package com.rankedfinance.reports;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.categories.TransactionRow;
 import com.rankedfinance.reports.ReportResponse.CashFlowItem;
 import com.rankedfinance.reports.ReportResponse.CashFlowView;
 import com.rankedfinance.reports.ReportResponse.IncomeCategoryLine;
@@ -17,6 +18,7 @@ import com.rankedfinance.reports.ReportResponse.SpendingView;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class ReportCsvTest {
@@ -275,5 +277,160 @@ class ReportCsvTest {
                                 + "payer,ACME,\"'=HYPERLINK(\"\"bad\"\")\",3000.00,2\r\n"
                                 + "payer,,No payer,50.00,1\r\n"
                                 + "payer,CLAWBACK,Clawback,-150.00,1\r\n");
+    }
+
+    private static final UUID TAG = UUID.fromString("00000000-0000-0000-0000-000000000001");
+
+    private static final ReportRankLine.RankLineView SILVER =
+            new ReportRankLine.RankLineView(
+                    "silver",
+                    List.of(
+                            new ReportRankLine.RankChange(
+                                    LocalDate.of(2026, 10, 9), "silver", "earned"),
+                            new ReportRankLine.RankChange(
+                                    LocalDate.of(2026, 10, 20), null, "dropped")));
+
+    private static final RecapViews.RecapNetWorthView NET_WORTH =
+            new RecapViews.RecapNetWorthView(
+                    LocalDate.of(2026, 10, 1),
+                    LocalDate.of(2026, 10, 31),
+                    "-100.00",
+                    "50.00",
+                    "150.00",
+                    List.of(
+                            new RecapViews.RecapNetWorthGroup(
+                                    "credit_cards", "-100.00", "-20.00", "80.00")));
+
+    @Test
+    void aMonthlyRecapIsOneTableWithNames() {
+        TransactionRow purchase =
+                new TransactionRow(
+                        TAG,
+                        TAG,
+                        "Card",
+                        LocalDate.of(2026, 10, 5),
+                        "-40.00",
+                        "USD",
+                        "raw text",
+                        "=cmd, Inc",
+                        "CMD",
+                        "food.groceries",
+                        null,
+                        false,
+                        null,
+                        null,
+                        null);
+        MonthlyRecapResponse recap =
+                new MonthlyRecapResponse(
+                        "2026-10",
+                        LocalDate.of(2026, 10, 1),
+                        LocalDate.of(2026, 10, 31),
+                        LocalDate.of(2026, 11, 27),
+                        "USD",
+                        null,
+                        null,
+                        SILVER,
+                        new RecapViews.RecapSummaryView(
+                                "100.00",
+                                "140.00",
+                                "-40.00",
+                                "0.00",
+                                -40,
+                                new RecapViews.RecapPreviousView(
+                                        "90.00", "45.00", "45.00", 50, "10.00", "95.00", "-85.00",
+                                        -90),
+                                null),
+                        NET_WORTH,
+                        12,
+                        List.of(
+                                new MonthlyRecapResponse.RecapCategoryLine(
+                                        "food.groceries", "food", "40.00", null, "30.00", "10.00")),
+                        List.of(
+                                new MonthlyRecapResponse.RecapCategoryChange(
+                                        "food.groceries", "food", "40.00", "30.00", "10.00", 33)),
+                        List.of(purchase),
+                        List.of(new RecapViews.RecapTag(TAG, "+Trip", "sky", "40.00", 1)));
+
+        assertThat(ReportCsv.ofMonthlyRecap(recap, NAMES).split("\r\n"))
+                .containsExactly(
+                        "\uFEFFsection,key,name,category,date,amount,previous,change,"
+                                + "monthly_average,change_from_average,percent_change,transactions",
+                        "rank,silver,Silver,,2026-10-31,,,,,,,",
+                        "rank_earned,silver,Silver,,2026-10-09,,,,,,,",
+                        "rank_dropped,,No rank,,2026-10-20,,,,,,,",
+                        "summary,income,Income,,,100.00,90.00,10.00,,,,",
+                        "summary,spending,Spending,,,140.00,45.00,95.00,,,,",
+                        "summary,saved,Saved,,,-40.00,45.00,-85.00,,,,",
+                        "summary,invested,Invested,,,0.00,,,,,,",
+                        "summary,savings_rate,Savings rate,,,-40,50,-90,,,,",
+                        "net_worth,credit_cards,Credit cards,,2026-10-31,-20.00,-100.00,80.00,,,,",
+                        "net_worth,total,Net worth,,2026-10-31,50.00,-100.00,150.00,,,,",
+                        "top_category,food.groceries,Groceries,Food & dining,,40.00,,,30.00,"
+                                + "10.00,,",
+                        "biggest_change,food.groceries,Groceries,Food & dining,,40.00,,,30.00,"
+                                + "10.00,33,",
+                        "largest_transaction,food.groceries,\"'=cmd, Inc\",Groceries,2026-10-05,"
+                                + "-40.00,,,,,,",
+                        "tag," + TAG + ",'+Trip,,,40.00,,,,,,1");
+    }
+
+    @Test
+    void aYearlyRecapIsOneTableWithNames() {
+        LocalDate end = LocalDate.of(2026, 11, 27);
+        YearlyRecapResponse recap =
+                new YearlyRecapResponse(
+                        2026,
+                        true,
+                        LocalDate.of(2026, 1, 1),
+                        end,
+                        end,
+                        "USD",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        new ReportRankLine.RankLineView("iron", List.of()),
+                        new RecapViews.RecapSummaryView(
+                                "0.00", "40.00", "-40.00", "0.00", null, null, null),
+                        null,
+                        new YearlyRecapResponse.RecapLegendView(
+                                new YearlyRecapResponse.RecapLegendPoint(
+                                        LocalDate.of(2026, 1, 1), null, null, null),
+                                new YearlyRecapResponse.RecapLegendPoint(
+                                        end, "500.00", "1000.00", "0.5"),
+                                null,
+                                25),
+                        List.of(
+                                new YearlyRecapResponse.RecapGroupLine(
+                                        "food", "40.00", null, null, null, 100)),
+                        List.of(
+                                new YearlyRecapResponse.RecapMonth(
+                                        "2026-10", "10.00", "5.00", "5.00", 50, true, true),
+                                new YearlyRecapResponse.RecapMonth(
+                                        "2026-11", "0.00", "35.00", "-35.00", null, false, false)),
+                        "2026-10",
+                        null,
+                        List.of(new RecapViews.RecapTag(TAG, "Trip", "sky", "40.00", 2)));
+
+        assertThat(ReportCsv.ofYearlyRecap(recap, NAMES).split("\r\n"))
+                .containsExactly(
+                        "\uFEFFsection,key,name,date,amount,previous,change,percent_change,share,"
+                                + "transactions,income,spending,saved,savings_rate,note",
+                        "rank_at_start,,No rank,2026-01-01,,,,,,,,,,,",
+                        "rank,iron,Iron,2026-11-27,,,,,,,,,,,",
+                        "summary,income,Income,,0.00,,,,,,,,,,",
+                        "summary,spending,Spending,,40.00,,,,,,,,,,",
+                        "summary,saved,Saved,,-40.00,,,,,,,,,,",
+                        "summary,invested,Invested,,0.00,,,,,,,,,,",
+                        "summary,savings_rate,Savings rate,,,,,,,,,,,,",
+                        "legend,assets,Savings counted toward Legend,2026-11-27,500.00,,,,,,,,,,",
+                        "legend,yearly_spending,Yearly spending,2026-11-27,1000.00,,,,,,,,,,",
+                        "legend,years_covered,Years of spending covered,2026-11-27,0.5,,,,,,,,,,",
+                        "legend,target_years,Years of spending for Legend,,25,,,,,,,,,,",
+                        "spending_group,food,Food & dining,,40.00,,,,100,,,,,,",
+                        "month,2026-10,2026-10,,,,,,,,10.00,5.00,5.00,50,best",
+                        "month,2026-11,2026-11,,,,,,,,0.00,35.00,-35.00,,so far",
+                        "tag," + TAG + ",Trip,,40.00,,,,,2,,,,,");
     }
 }

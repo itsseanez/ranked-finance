@@ -63,7 +63,12 @@ class ReportControllerTest {
                     "/api/v1/reports/transactions/summary",
                     "/api/v1/reports/merchants",
                     "/api/v1/reports/tags/" + UUID.randomUUID(),
-                    "/api/v1/reports/tags/" + UUID.randomUUID() + ".csv"
+                    "/api/v1/reports/tags/" + UUID.randomUUID() + ".csv",
+                    "/api/v1/reports/recaps",
+                    "/api/v1/reports/recaps/monthly/2026-10",
+                    "/api/v1/reports/recaps/monthly/2026-10.csv",
+                    "/api/v1/reports/recaps/yearly/2025",
+                    "/api/v1/reports/recaps/yearly/2025.csv"
                 }) {
             mvc.perform(get(path)).andExpect(status().isUnauthorized());
         }
@@ -266,5 +271,53 @@ class ReportControllerTest {
         String missing = "/api/v1/reports/tags/" + UUID.randomUUID();
         mvc.perform(get(missing).with(owner())).andExpect(status().isNotFound());
         mvc.perform(get(missing + ".csv").with(owner())).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void recapsOpenAndDownload() throws Exception {
+        String recaps = "/api/v1/reports/recaps";
+        mvc.perform(get(recaps).with(owner()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.today").value("2026-11-27"))
+                .andExpect(jsonPath("$.months.length()").value(0));
+        mvc.perform(get(recaps + "/monthly/2026-10").with(owner()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.month").value("2026-10"))
+                .andExpect(jsonPath("$.summary.spending").value("0.00"));
+        mvc.perform(get(recaps + "/yearly/2026").with(owner()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.yearToDate").value(true));
+        for (var file :
+                java.util.Map.of(
+                                "/monthly/2026-10.csv", "ranked-finance-monthly-recap-2026-10.csv",
+                                "/yearly/2025.csv", "ranked-finance-yearly-recap-2025.csv")
+                        .entrySet()) {
+            mvc.perform(get(recaps + file.getKey()).with(owner()))
+                    .andExpect(status().isOk())
+                    .andExpect(content().contentType("text/csv;charset=UTF-8"))
+                    .andExpect(
+                            header().string(
+                                            "Content-Disposition",
+                                            "attachment; filename=\"" + file.getValue() + "\""))
+                    .andExpect(content().string(startsWith("\uFEFFsection,key,name,")));
+        }
+    }
+
+    @Test
+    void aRecapOfNoSuchPeriodIs400OnItsField() throws Exception {
+        for (String bad :
+                new String[] {
+                    "monthly/2026-11", "monthly/2026-13", "monthly/2026-11.csv", "monthly/x"
+                }) {
+            mvc.perform(get("/api/v1/reports/recaps/" + bad).with(owner()))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("month"));
+        }
+        for (String bad :
+                new String[] {"yearly/2027", "yearly/x", "yearly/99999999999", "yearly/2027.csv"}) {
+            mvc.perform(get("/api/v1/reports/recaps/" + bad).with(owner()))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("year"));
+        }
     }
 }

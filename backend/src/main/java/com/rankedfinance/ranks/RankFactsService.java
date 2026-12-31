@@ -358,15 +358,27 @@ public class RankFactsService {
                         account.lastStatementInterest()));
     }
 
-    /** A month with no rows in {@code monthly_totals} had no spending: it counts as zero. */
     private static Optional<BigDecimal> averageSpending(
             Context context, List<YearMonth> months, Set<String> withoutKeys) {
+        return averageSpending(
+                context.monthlyTotals(), months, withoutKeys, context.rules().minMonths());
+    }
+
+    /**
+     * The average spending of {@code months}, without the categories in {@code withoutKeys}. A
+     * month with no rows in {@code monthly_totals} had no spending: it counts as zero. Pure.
+     */
+    static Optional<BigDecimal> averageSpending(
+            Map<YearMonth, List<MonthTotal>> monthlyTotals,
+            List<YearMonth> months,
+            Set<String> withoutKeys,
+            int minMonths) {
         return SpendingMonths.average(
                 months.stream()
-                        .map(month -> context.monthlyTotals().getOrDefault(month, List.of()))
+                        .map(month -> monthlyTotals.getOrDefault(month, List.of()))
                         .map(totals -> SpendingMonths.spending(totals, withoutKeys))
                         .toList(),
-                context.rules().minMonths());
+                minMonths);
     }
 
     private static BigDecimal zero() {
